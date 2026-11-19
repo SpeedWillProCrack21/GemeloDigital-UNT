@@ -31,6 +31,22 @@ VALTA = M["ventana_alta"]
 TAR = M["tarima"]
 CON_PUERTA_GRANDE = ("aula", "laboratorio")
 
+
+def x_de(lado, d):
+    """x de un punto a profundidad d desde el muro del pasillo (asi los cuartos siguen al ancho del pasillo)"""
+    return (-1 if lado == "izq" else 1) * (A / 2 + d)
+
+
+for _r in M.get("subambientes", []) + M.get("cabinas", []):
+    if "d" in _r:
+        _r["x"] = sorted(x_de(_r["lado"], d) for d in _r["d"])
+    if "x_pasillo" in _r:
+        _r["x"] = [-A / 2 + v for v in _r["x_pasillo"]]
+for _w in M.get("muros_internos", []):
+    if "lado" in _w:
+        _w["de"] = [x_de(_w["lado"], _w["de"][0]), _w["de"][1]]
+        _w["a"] = [x_de(_w["lado"], _w["a"][0]), _w["a"][1]]
+
 datos = []          # lineas para el motor (coordenadas del motor: x, y arriba, z = -Y)
 luminarias = []
 
@@ -377,7 +393,7 @@ def amoblar_aula(nom, xi0, xi1, yi0, yi1, frente, cupo):
     adelante = 1 if frente == "fin" else -1
     y_frente = (yi1 - TAR["fondo"] - 1.0) if adelante > 0 else (yi0 + TAR["fondo"] + 1.0)
     y_fondo = yi0 + 0.6 if adelante > 0 else yi1 - 0.6
-    paso_par, dentro, paso_fila = 1.9, 0.65, 0.95
+    paso_par, dentro, paso_fila = 2.1, 0.65, 0.95
     x_ini = (xi0 + xi1) / 2 - (3 * paso_par + dentro) / 2
     n, f = 0, 0
     while n < cupo:
@@ -810,8 +826,14 @@ def renders(carpeta):
             ob.hide_render = True
     ocultar_techo(False)
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
-    sc.camera = camara("Cam_Pasillo", (0.0, -2.6, 1.6), (math.radians(88), 0, 0), lente=16)
+    # recien entrando, a la altura de los ojos
+    sc.camera = camara("Cam_Pasillo", (-0.8, 1.2, 1.65), (math.radians(88), 0, math.radians(-4)), lente=18)
     sc.render.filepath = os.path.join(carpeta, "pabellon_pasillo.jpg")
+    bpy.ops.render.render(write_still=True)
+
+    # mitad del pasillo mirando al fondo (cabinas de madera)
+    sc.camera = camara("Cam_Fondo", (1.2, L - 22, 1.65), (math.radians(88), 0, math.radians(3)), lente=18)
+    sc.render.filepath = os.path.join(carpeta, "pabellon_fondo.jpg")
     bpy.ops.render.render(write_still=True)
 
     e = M["escalera"]

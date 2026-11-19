@@ -13,9 +13,10 @@
     "baldosa": 0.4
   },
 
-  "_pasillo": "9 a 10 baldosas de 0.4 m de ancho (foto_03, foto_11)",
-  "pasillo": { "ancho": 4.0, "largo": 56.0 },
-  "fondo_ambientes": 8.5,
+  "_pasillo": "foto_11: en el fondo el pasillo es 1.6 veces mas ancho que alto (unos 6.5 m); foto_03: mas de 4.5 m a la altura de la cabina. Se usa 5.5 m",
+  "pasillo": { "ancho": 5.5, "largo": 56.0 },
+  "_fondo": "foto_15: 4 pares de carpetas con sus pasillos piden unos 9 m",
+  "fondo_ambientes": 9.0,
 
   "_puerta": "una sola puerta por ambiente, en la esquina de la pizarra; abre hacia el pasillo (foto_03, foto_11, foto_64)",
   "puerta": { "ancho": 1.0, "alto": 2.4, "sobreluz": 1.2, "hojas": 1 },
@@ -55,26 +56,27 @@
 
   "_zona_admin": "croquis_secretaria_escalera.png: secretaria junto a la entrada; pasillo que entra y gira hacia el fondo con bano de profesores a un lado y dos oficinas al otro.",
   "subambientes": [
-    { "nombre": "Secretaria", "tipo": "secretaria", "x": [2.0, 10.5], "y": [0.0, 4.0] },
-    { "nombre": "Entrada_Profesores", "tipo": "paso", "x": [2.0, 6.9], "y": [4.0, 5.6] },
-    { "nombre": "Pasillo_Profesores", "tipo": "paso", "x": [5.6, 6.9], "y": [5.6, 10.0] },
-    { "nombre": "Bano_Profesores", "tipo": "bano", "x": [2.0, 5.6], "y": [5.6, 8.0] },
-    { "nombre": "Almacen", "tipo": "deposito", "x": [2.0, 5.6], "y": [8.0, 10.0] },
-    { "nombre": "Profe_1", "tipo": "oficina", "x": [6.9, 10.5], "y": [4.0, 7.2] },
-    { "nombre": "Profe_2", "tipo": "oficina", "x": [6.9, 10.5], "y": [7.2, 10.0] }
+    { "nombre": "Secretaria", "tipo": "secretaria", "lado": "der", "d": [0.0, 9.0], "y": [0.0, 4.0] },
+    { "nombre": "Entrada_Profesores", "tipo": "paso", "lado": "der", "d": [0.0, 5.2], "y": [4.0, 5.6] },
+    { "nombre": "Pasillo_Profesores", "tipo": "paso", "lado": "der", "d": [3.8, 5.2], "y": [5.6, 10.0] },
+    { "nombre": "Bano_Profesores", "tipo": "bano", "lado": "der", "d": [0.0, 3.8], "y": [5.6, 8.0] },
+    { "nombre": "Almacen", "tipo": "deposito", "lado": "der", "d": [0.0, 3.8], "y": [8.0, 10.0] },
+    { "nombre": "Profe_1", "tipo": "oficina", "lado": "der", "d": [5.2, 9.0], "y": [4.0, 7.2] },
+    { "nombre": "Profe_2", "tipo": "oficina", "lado": "der", "d": [5.2, 9.0], "y": [7.2, 10.0] }
   ],
+  "_muros_internos": "de/a = [profundidad desde el muro del pasillo, y]; puertas medidas desde 'de'",
   "muros_internos": [
-    { "de": [2.0, 4.0],  "a": [10.5, 4.0], "puertas": [3.0] },
-    { "de": [5.6, 5.6],  "a": [5.6, 10.0], "puertas": [1.2, 3.4] },
-    { "de": [2.0, 5.6],  "a": [5.6, 5.6],  "puertas": [] },
-    { "de": [2.0, 8.0],  "a": [5.6, 8.0],  "puertas": [] },
-    { "de": [6.9, 4.0],  "a": [6.9, 10.0], "puertas": [2.4, 4.6] },
-    { "de": [6.9, 7.2],  "a": [10.5, 7.2], "puertas": [] }
+    { "lado": "der", "de": [0.0, 4.0], "a": [9.0, 4.0], "puertas": [3.0] },
+    { "lado": "der", "de": [3.8, 5.6], "a": [3.8, 10.0], "puertas": [1.2, 3.4] },
+    { "lado": "der", "de": [0.0, 5.6], "a": [3.8, 5.6], "puertas": [] },
+    { "lado": "der", "de": [0.0, 8.0], "a": [3.8, 8.0], "puertas": [] },
+    { "lado": "der", "de": [5.2, 4.0], "a": [5.2, 10.0], "puertas": [2.4, 4.6] },
+    { "lado": "der", "de": [5.2, 7.2], "a": [9.0, 7.2], "puertas": [] }
   ],
 
-  "_cabinas": "Cuartos de madera de coordinacion y tecnicos al fondo, no llegan al techo (foto_01, foto_02, foto_03, foto_05).",
+  "_cabinas": "Cuartos de madera de coordinacion y tecnicos al fondo, no llegan al techo (foto_01, foto_02, foto_03, foto_05). x_pasillo se mide desde el muro izquierdo del pasillo.",
   "cabinas": [
-    { "nombre": "Coordinacion", "x": [-10.4, -6.0], "y": [50.5, 55.9], "alto": 2.7, "puerta": ["x1", 1.0] },
-    { "nombre": "Tecnicos", "x": [-0.9, 1.9], "y": [52.0, 55.9], "alto": 2.7, "puerta": ["y0", 2.1] }
+    { "nombre": "Coordinacion", "lado": "izq", "d": [4.4, 8.9], "y": [50.5, 55.9], "alto": 2.7, "puerta": ["x1", 1.0] },
+    { "nombre": "Tecnicos", "x_pasillo": [1.1, 4.5], "y": [52.0, 55.9], "alto": 2.7, "puerta": ["y0", 2.4] }
   ]
 }

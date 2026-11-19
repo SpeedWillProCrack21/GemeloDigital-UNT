@@ -50,7 +50,7 @@ Medidas tomadas: altura de piso a techo 5 a 5.5 m (se usa 5.25 m); distribución
 descripción del grupo (`referencias/medidas.txt`) y el croquis de la secretaría y la escalera
 (`referencias/croquis_secretaria_escalera.png`).
 Medidas estimadas de las fotos (`referencias/pabellon/`, ver `referencias/analisis_fotos.md`): baldosa de 0.4 m;
-pasillo de 4 m (9 a 10 baldosas) y 56 m de largo; ambientes de 8.5 m de fondo; Info 1 e Info 2 de 10.5 m (48 carpetas),
+pasillo de 5.5 m (foto 11: en el fondo es 1.6 veces más ancho que alto; foto 3: más de 4.5 m junto a la cabina) y 56 m de largo; ambientes de 9 m de fondo (foto 15: 4 pares de carpetas con sus pasillos); Info 1 e Info 2 de 10.5 m (48 carpetas),
 Info 3 de 13 m (70 carpetas), Laboratorio A de 10 m (el más chico); una puerta por ambiente de 1.0 × 2.4 m con sobreluz
 (Laboratorio A: doble hoja de 1.5 m) que abre hacia el pasillo; ventanas exteriores de 2.3 × 2.7 m con alféizar a 1.2 m;
 ventanas altas al pasillo de 3.6 a 4.6 m; zócalo de 1.2 m; vigas de 0.5 m cada 4 m; tarima de 0.2 m solo en las aulas;
