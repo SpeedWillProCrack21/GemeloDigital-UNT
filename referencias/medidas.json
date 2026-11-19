@@ -1,5 +1,5 @@
 {
-  "_nota": "Metros. X a lo ancho, Y a lo largo del pasillo (Y=0 en la entrada), Z hacia arriba. 'est' = estimado de las fotos.",
+  "_nota": "Metros. X a lo ancho, Y a lo largo del pasillo (Y=0 en la entrada), Z hacia arriba. Tercer piso de la facultad.",
 
   "general": {
     "altura_techo": 5.25,
@@ -12,7 +12,7 @@
     "vano_columnas": 4.0
   },
 
-  "pasillo": { "ancho": 3.0, "largo": 54.0 },
+  "pasillo": { "ancho": 3.0, "largo": 64.0 },
   "fondo_ambientes": 8.0,
 
   "puerta": { "ancho": 1.5, "alto": 2.4, "sobreluz": 1.0, "_hojas": "doble hoja de madera (foto_04)" },
@@ -21,46 +21,52 @@
   "ventana_alta": { "desde": 3.5, "hasta": 4.5 },
   "tarima": { "fondo": 2.2, "alto": 0.2 },
 
+  "_entrada": "Unica entrada: mampara de vidrio con puerta (foto_11) que da al descanso de la escalera.",
   "salidas": [
-    { "nombre": "Principal", "muro": "inicio", "x": 0.0, "ancho": 2.4, "alto": 2.6 },
-    { "nombre": "Posterior", "muro": "fin", "x": 0.0, "ancho": 1.8, "alto": 2.4 }
+    { "nombre": "Principal", "muro": "inicio", "x": 0.0, "ancho": 1.6, "alto": 2.4 }
   ],
+
+  "_escalera": "Escalera de dos tramos que baja al segundo piso, a la izquierda del descanso (croquis_secretaria_escalera.png).",
+  "escalera": {
+    "fondo_descanso": 3.4,
+    "ancho_tramo": 1.5,
+    "alto_piso": 5.45,
+    "contrahuella": 0.17,
+    "huella": 0.28,
+    "descanso_intermedio": 1.5
+  },
 
   "ambientes": [
-    { "nombre": "Laboratorio_A", "tipo": "laboratorio", "lado": "izq", "desde": 0,  "largo": 12, "frente": "inicio", "puertas": [10.5] },
-    { "nombre": "Administracion", "tipo": "zona", "lado": "izq", "desde": 12, "largo": 14, "bahias": 2, "puertas": [10.25] },
-    { "nombre": "Sala_Profesores_1", "tipo": "oficina", "lado": "izq", "desde": 26, "largo": 5, "puertas": [1.0] },
-    { "nombre": "Laboratorio_B", "tipo": "laboratorio", "lado": "izq", "desde": 31, "largo": 12, "frente": "fin", "puertas": [1.5] },
-    { "nombre": "Sala_Profesores_2", "tipo": "oficina", "lado": "izq", "desde": 43, "largo": 5, "puertas": [1.0] },
-    { "nombre": "Soporte", "tipo": "soporte", "lado": "izq", "desde": 48, "largo": 6, "puertas": [1.0] },
+    { "nombre": "Laboratorio_A", "tipo": "laboratorio", "lado": "izq", "desde": 0,  "largo": 16, "frente": "inicio", "puertas": [14.5] },
+    { "nombre": "Sala_Profesores_1", "tipo": "oficina", "lado": "izq", "desde": 16, "largo": 12, "puertas": [1.0] },
+    { "nombre": "Laboratorio_B", "tipo": "laboratorio", "lado": "izq", "desde": 28, "largo": 14, "frente": "fin", "puertas": [1.5] },
+    { "nombre": "Sala_Profesores_2", "tipo": "oficina", "lado": "izq", "desde": 42, "largo": 8, "puertas": [1.0] },
+    { "nombre": "Soporte", "tipo": "soporte", "lado": "izq", "desde": 50, "largo": 7, "puertas": [1.0] },
+    { "nombre": "Coordinacion", "tipo": "oficina", "lado": "izq", "desde": 57, "largo": 7, "puertas": [1.0] },
 
-    { "nombre": "Info_1", "tipo": "aula", "lado": "der", "desde": 0,  "largo": 12, "frente": "fin", "puertas": [1.5, 10.5] },
-    { "nombre": "Info_2", "tipo": "aula", "lado": "der", "desde": 12, "largo": 12, "frente": "fin", "puertas": [1.5, 10.5] },
-    { "nombre": "Info_3", "tipo": "aula", "lado": "der", "desde": 24, "largo": 12, "frente": "fin", "puertas": [1.5, 10.5] },
-    { "nombre": "Laboratorio_C", "tipo": "laboratorio", "lado": "der", "desde": 36, "largo": 12, "frente": "fin", "puertas": [1.5] },
-    { "nombre": "Coordinacion", "tipo": "oficina", "lado": "der", "desde": 48, "largo": 6, "puertas": [1.0] }
+    { "nombre": "Administracion", "tipo": "zona", "lado": "der", "desde": 0, "largo": 16, "puertas": [3.0, 6.7] },
+    { "nombre": "Info_1", "tipo": "aula", "lado": "der", "desde": 16, "largo": 12, "frente": "fin", "puertas": [1.5, 10.5] },
+    { "nombre": "Info_2", "tipo": "aula", "lado": "der", "desde": 28, "largo": 12, "frente": "fin", "puertas": [1.5, 10.5] },
+    { "nombre": "Info_3", "tipo": "aula", "lado": "der", "desde": 40, "largo": 12, "frente": "fin", "puertas": [1.5, 10.5] },
+    { "nombre": "Laboratorio_C", "tipo": "laboratorio", "lado": "der", "desde": 52, "largo": 12, "frente": "fin", "puertas": [1.5] }
   ],
 
-  "_zona_admin": "Dentro de Administracion: pasillo corto de 2 m, a la derecha Secretaria (12 m2), a la izquierda pasillo de 6 m con bano y dos salas de profesor.",
+  "_zona_admin": "Segun croquis_secretaria_escalera.png: secretaria junto a la entrada; pasillo que entra y gira hacia el fondo con bano de profesores a un lado y dos oficinas al otro.",
   "subambientes": [
-    { "nombre": "Secretaria", "tipo": "secretaria", "x": [-7.5, -3.5], "y": [23.0, 26.0] },
-    { "nombre": "Archivo", "tipo": "oficina", "x": [-9.5, -7.5], "y": [23.0, 26.0] },
-    { "nombre": "Deposito", "tipo": "oficina", "x": [-3.5, -1.5], "y": [23.0, 26.0] },
-    { "nombre": "Bano", "tipo": "bano", "x": [-3.5, -1.5], "y": [17.0, 21.5] },
-    { "nombre": "Sala_Profesor_A", "tipo": "oficina", "x": [-9.5, -5.0], "y": [20.0, 23.0] },
-    { "nombre": "Sala_Profesor_B", "tipo": "oficina", "x": [-9.5, -5.0], "y": [17.0, 20.0] },
-    { "nombre": "Sala_Reuniones", "tipo": "reuniones", "x": [-9.5, -1.5], "y": [12.0, 17.0] },
-    { "nombre": "Pasillo_Admin", "tipo": "paso", "x": [-5.0, -3.5], "y": [17.0, 23.0] },
-    { "nombre": "Entrada_Admin", "tipo": "paso", "x": [-3.5, -1.5], "y": [21.5, 23.0] }
+    { "nombre": "Secretaria", "tipo": "secretaria", "x": [1.5, 9.5], "y": [0.0, 5.5] },
+    { "nombre": "Entrada_Profesores", "tipo": "paso", "x": [1.5, 6.75], "y": [5.5, 7.9] },
+    { "nombre": "Pasillo_Profesores", "tipo": "paso", "x": [5.1, 6.75], "y": [7.9, 16.0] },
+    { "nombre": "Bano_Profesores", "tipo": "bano", "x": [1.5, 5.1], "y": [7.9, 11.5] },
+    { "nombre": "Almacen", "tipo": "deposito", "x": [1.5, 5.1], "y": [11.5, 16.0] },
+    { "nombre": "Profe_1", "tipo": "oficina", "x": [6.75, 9.5], "y": [5.5, 13.0] },
+    { "nombre": "Profe_2", "tipo": "oficina", "x": [6.75, 9.5], "y": [13.0, 16.0] }
   ],
   "muros_internos": [
-    { "de": [-9.5, 23.0], "a": [-1.5, 23.0], "puertas": [5.25] },
-    { "de": [-9.5, 17.0], "a": [-1.5, 17.0], "puertas": [5.25] },
-    { "de": [-3.5, 17.0], "a": [-3.5, 21.5], "puertas": [2.5] },
-    { "de": [-3.5, 21.5], "a": [-1.5, 21.5], "puertas": [] },
-    { "de": [-5.0, 17.0], "a": [-5.0, 23.0], "puertas": [1.5, 4.5] },
-    { "de": [-9.5, 20.0], "a": [-5.0, 20.0], "puertas": [] },
-    { "de": [-7.5, 23.0], "a": [-7.5, 26.0], "puertas": [1.5] },
-    { "de": [-3.5, 23.0], "a": [-3.5, 26.0], "puertas": [1.5] }
+    { "de": [1.5, 5.5],  "a": [9.5, 5.5],  "puertas": [4.3] },
+    { "de": [5.1, 7.9],  "a": [5.1, 16.0], "puertas": [1.3, 5.8] },
+    { "de": [1.5, 7.9],  "a": [5.1, 7.9],  "puertas": [] },
+    { "de": [1.5, 11.5], "a": [5.1, 11.5], "puertas": [] },
+    { "de": [6.75, 5.5], "a": [6.75, 16.0], "puertas": [6.2, 9.2] },
+    { "de": [6.75, 13.0], "a": [9.5, 13.0], "puertas": [] }
   ]
 }

@@ -147,6 +147,13 @@ def restar(ob, cortador):
     dg = bpy.context.evaluated_depsgraph_get()
     dg.update()
     nueva = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    if len(nueva.polygons) == 0:
+        print("AVISO: el booleano de %s quedo vacio, se repite con el solver rapido" % ob.name)
+        bpy.data.meshes.remove(nueva)
+        md.solver = 'FLOAT' if 'FLOAT' in [i.identifier for i in md.bl_rna.properties['solver'].enum_items] else 'FAST'
+        dg = bpy.context.evaluated_depsgraph_get()
+        dg.update()
+        nueva = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
     mats = list(ob.data.materials)
     vieja = ob.data
     ob.modifiers.remove(md)
@@ -421,6 +428,10 @@ def amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo):
         return
     if tipo == "paso":
         return
+    if tipo == "deposito":
+        for k in range(int((xi1 - xi0) / 1.0)):
+            poner("Estante_%s_%d" % (nom, k + 1), "estante", xi0 + 0.6 + k * 1.0, yi1 - 0.25, 0.0)
+        return
     if tipo == "reuniones":
         bloque("Mesa_" + nom, xm - 1.5, ym - 0.6, 0.72, xm + 1.5, ym + 0.6, 0.75, "Madera")
         for k in range(3):
@@ -437,7 +448,7 @@ def amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo):
             x += 1.4
         return
     largo = yi1 - yi0
-    n = 2 if (largo >= 4.5 and tipo == "oficina") else 1
+    n = 2 if (largo >= 4.5 and tipo in ("oficina", "secretaria")) else 1
     for k in range(n):
         y = yi0 + largo * (k + 0.5) / n
         poner("Escritorio_%s_%d" % (nom, k + 1), "escritorio", xm, y, mirar(1, 0))
@@ -556,30 +567,72 @@ def fachada(nombre, y, muro_id):
     for sal in M["salidas"]:
         if sal["muro"] != muro_id:
             continue
-        c = sal["x"] - xa
         w, h = sal["ancho"], sal["alto"]
-        vanos.append((c - w / 2, c + w / 2, -0.1, h + PUERTA["sobreluz"]))
+        # un solo vano para puerta y mampara (vanos que se tocan rompen el booleano)
+        u0 = min(sal["x"] - w / 2, -(A / 2 - 0.25))
+        u1 = max(sal["x"] + w / 2, A / 2 - 0.25)
+        vanos.append((u0 - xa, u1 - xa, -0.1, h + PUERTA["sobreluz"]))
         hojas("Salida_" + sal["nombre"], True, y, sal["x"], w, h, lado, True)
         ventana("Sobreluz_Salida_" + sal["nombre"], True, y, sal["x"] - w / 2, sal["x"] + w / 2, h, h + PUERTA["sobreluz"], 2)
         # mampara de vidrio a los lados de la puerta, dentro del ancho del pasillo
         for d in (-1, 1):
             a = sal["x"] + d * w / 2
             b = d * (A / 2 - 0.25)
-            if abs(b - a) > 0.4:
+            if abs(b - a) > 0.1:
                 u0, u1 = min(a, b), max(a, b)
-                vanos.append((u0 - xa, u1 - xa, 0.3, h + PUERTA["sobreluz"]))
+                panel("Base_Mampara_%s_%d" % (sal["nombre"], d + 2), True, y, u0, u1, 0.0, 0.3, T, "Marco")
                 ventana("Mampara_%s_%d" % (sal["nombre"], d + 2), True, y, u0, u1, 0.3, h + PUERTA["sobreluz"], 1, h)
-        afuera = y + lado * 2.0
-        mx, mz = motor(sal["x"], afuera)
-        datos.append("salida %s %.3f %.3f %.2f" % (sal["nombre"], mx, mz, w))
+        mx, mz = motor(sal["x"], y)
+        datos.append("puerta Entrada_%s %.3f %.3f %.2f" % (sal["nombre"], mx, mz, w))
     muro(nombre, xa, y, xb, y, vanos)
+
+
+def escalera():
+    """descanso frente a la entrada y escalera de dos tramos que baja por el lado izquierdo"""
+    E = M["escalera"]
+    fd, w = E["fondo_descanso"], E["ancho_tramo"]
+    n = int(round(E["alto_piso"] / 2 / E["contrahuella"]))
+    r = E["alto_piso"] / 2 / n
+    h = E["huella"]
+    xi = -A / 2                              # borde del descanso donde empieza la escalera
+    xl = xi - (n - 1) * h                    # inicio del descanso intermedio
+    xf = xl - E["descanso_intermedio"]       # muro del fondo de la caja de escalera
+    e = T / 2
+    t1 = (-fd + e, -fd + e + w)              # tramo que baja desde el descanso
+    t2 = (-e - w, -e)                        # tramo de regreso al piso de abajo
+
+    bloque("Piso_Descanso", xi, -fd, -0.2, A / 2, 0.0, 0.0, "Piso")
+    bm = bmesh.new()
+    for i in range(n - 1):
+        top = -(i + 1) * r
+        caja(bm, xi - (i + 1) * h, t1[0], top - 0.25, xi - i * h, t1[1], top)
+    for j in range(n - 1):
+        top = -n * r - (j + 1) * r
+        caja(bm, xl + j * h, t2[0], top - 0.25, xl + (j + 1) * h, t2[1], top)
+    caja(bm, xf, -fd + e, -n * r - 0.2, xl, -e, -n * r)
+    objeto("Escalera", malla("Escalera", bm, ["Tarima"]))
+
+    zb = -E["alto_piso"]
+    bloque("Muro_Escalera_Ojo", xl, t1[1], zb, xi, t2[0], 1.0, "Pared")
+    bloque("Baranda_Descanso", xi - 0.05, t2[0], 0.0, xi + 0.05, 0.0, 1.0, "Metal")
+    bloque("Muro_Escalera_Fondo", xf - T, -fd - T, zb, A / 2 + T, -fd, H, "Pared")
+    bloque("Muro_Escalera_Lado", xf - T, -fd, zb, xf, 0.0, H, "Pared")
+    bloque("Muro_Descanso_Lado", A / 2, -fd, 0.0, A / 2 + T, 0.0, H, "Pared")
+    bloque("Techo_Escalera", xf - T, -fd - T, H, A / 2 + T, -e, H + G["grosor_losa"], "Techo")
+    luminaria("Descanso", "Luminaria_Descanso", 0.0, -fd / 2)
+
+    # el punto de evacuacion es el inicio del tramo que baja
+    mx, mz = motor(xi + 0.4, (t1[0] + t1[1]) / 2)
+    datos.append("salida Escalera %.3f %.3f %.2f" % (mx, mz, w))
+    mx0, mz0 = motor(xi, 0.0)
+    mx1, mz1 = motor(A / 2, -fd)
+    datos.append("ambiente Descanso_Escalera paso %.3f %.3f %.3f %.3f" % (mx0, mz0, mx1, mz1))
+    return xf, fd
 
 
 def estructura():
     xa, xb = -(A / 2 + F) - T, A / 2 + F + T
     bloque("Piso", xa, -T, -0.1, xb, L + T, 0.0, "Piso")
-    bloque("Vereda_Inicio", xa, -6.0, -0.1, xb, -T, 0.0, "Vereda")
-    bloque("Vereda_Fin", xa, L + T, -0.1, xb, L + 6.0, 0.0, "Vereda")
     bloque("Techo", xa, -T, H, xb, L + T, H + G["grosor_losa"], "Techo")
     c = G["columna"] / 2
     for i, (x, y) in enumerate(sorted(columnas)):
@@ -650,13 +703,14 @@ def renders(carpeta):
     for r in M.get("subambientes", []):
         if r["tipo"] != "paso":
             rotulo(r["nombre"], sum(r["x"]) / 2, sum(r["y"]) / 2, 0.35)
-    for sal in M["salidas"]:
-        y = -2.5 if sal["muro"] == "inicio" else L + 2.5
-        rotulo("SALIDA " + sal["nombre"], sal["x"], y, 0.7)
+    fd = M["escalera"]["fondo_descanso"]
+    rotulo("ENTRADA", 0.0, -fd / 2, 0.55)
+    rotulo("ESCALERA", -(A / 2 + 3.0), -fd / 2, 0.55)
 
     ocultar_techo(True)
     sc.render.resolution_x, sc.render.resolution_y = 2600, 1100
-    sc.camera = camara("Cam_Planta", (0, L / 2, 40), (0, 0, math.pi / 2), orto=L + 14)
+    yc = (L - fd) / 2
+    sc.camera = camara("Cam_Planta", (0, yc, 40), (0, 0, math.pi / 2), orto=L + fd + 8)
     sc.render.filepath = os.path.join(carpeta, "pabellon_planta.jpg")
     bpy.ops.render.render(write_still=True)
 
@@ -665,8 +719,18 @@ def renders(carpeta):
             ob.hide_render = True
     ocultar_techo(False)
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
-    sc.camera = camara("Cam_Pasillo", (0.6, -1.0, 1.6), (math.radians(88), 0, 0), lente=16)
+    sc.camera = camara("Cam_Pasillo", (0.0, -2.6, 1.6), (math.radians(88), 0, 0), lente=16)
     sc.render.filepath = os.path.join(carpeta, "pabellon_pasillo.jpg")
+    bpy.ops.render.render(write_still=True)
+
+    e = M["escalera"]
+    # desde arriba de la caja de escalera, mirando hacia abajo
+    sc.camera = camara("Cam_Escalera", (-A / 2 - 1.0, -fd / 2, H - 0.4),
+                       (math.radians(30), 0, math.pi / 2), lente=12)
+    for ob in sc.objects:
+        if ob.name.startswith("Techo_Escalera"):
+            ob.hide_render = True
+    sc.render.filepath = os.path.join(carpeta, "pabellon_escalera.jpg")
     bpy.ops.render.render(write_still=True)
 
     aula = next((R for R in M["ambientes"] if R["tipo"] == "aula"), None)
@@ -704,6 +768,7 @@ def main():
     fachada("Muro_Fachada_Inicio", 0.0, "inicio")
     fachada("Muro_Fachada_Fin", L, "fin")
     estructura()
+    escalera()
 
     mx0, mz0 = motor(-A / 2, L)
     mx1, mz1 = motor(A / 2, 0)

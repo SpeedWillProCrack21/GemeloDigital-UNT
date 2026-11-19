@@ -47,11 +47,21 @@ Salida: `recursos/pabellon/pabellon.glb` (geometría y materiales por nombre) y 
 (ambientes, puertas, salidas y luminarias en coordenadas del motor). `docs/img/` guarda vistas de control.
 
 Medidas tomadas: altura de piso a techo 5 a 5.5 m (se usa 5.25 m); distribución de ambientes según la
-descripción del grupo (`referencias/medidas.txt`).
-Medidas estimadas de las fotos (`referencias/pabellon/`): pasillo de 3 m de ancho y 54 m de largo; ambientes de 8 m de fondo;
-aulas y laboratorios de 12 m; puerta de doble hoja 1.5 × 2.4 m con sobreluz de 1 m; ventanas exteriores
+descripción del grupo (`referencias/medidas.txt`) y el croquis de la secretaría y la escalera
+(`referencias/croquis_secretaria_escalera.png`).
+Medidas estimadas de las fotos (`referencias/pabellon/`): pasillo de 3 m de ancho y 64 m de largo; ambientes de 8 m de fondo;
+aulas de 12 m y laboratorios de 12 a 16 m; puerta de doble hoja 1.5 × 2.4 m con sobreluz de 1 m; ventanas exteriores
 de 2.4 × 2.6 m con alféizar a 1.2 m; ventanas altas al pasillo de 3.5 a 4.5 m; zócalo de 1.2 m; vigas de 0.5 m
-cada 4 m; tarima de 0.2 m. La salida posterior es un supuesto hasta confirmarla.
+cada 4 m; tarima de 0.2 m; escalera con contrahuella de 0.17 m y huella de 0.28 m. Las medidas de la zona de
+secretaría salen de la escala del croquis (el pasillo de 3 m como referencia).
+
+Simplificaciones del pabellón:
+- Es el tercer piso: solo se modela este piso y el primer tramo de la escalera que baja.
+- Hay una sola entrada (mampara de vidrio hacia el descanso de la escalera). Un agente cuenta como evacuado al
+  llegar al inicio de la escalera.
+- Las rutas alternativas están dentro del piso: cada aula Info tiene dos puertas y la secretaría tiene dos salidas
+  (al pasillo y al pasillo de profesores).
+- Las puertas se modelan abiertas para no cerrar las rutas.
 
 ## Controles
 Tecla `H` dentro del programa.
