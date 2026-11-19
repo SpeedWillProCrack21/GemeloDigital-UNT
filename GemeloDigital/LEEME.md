@@ -49,19 +49,27 @@ Salida: `recursos/pabellon/pabellon.glb` (geometría y materiales por nombre) y 
 Medidas tomadas: altura de piso a techo 5 a 5.5 m (se usa 5.25 m); distribución de ambientes según la
 descripción del grupo (`referencias/medidas.txt`) y el croquis de la secretaría y la escalera
 (`referencias/croquis_secretaria_escalera.png`).
-Medidas estimadas de las fotos (`referencias/pabellon/`): pasillo de 3 m de ancho y 64 m de largo; ambientes de 8 m de fondo;
-aulas de 12 m y laboratorios de 12 a 16 m; puerta de doble hoja 1.5 × 2.4 m con sobreluz de 1 m; ventanas exteriores
-de 2.4 × 2.6 m con alféizar a 1.2 m; ventanas altas al pasillo de 3.5 a 4.5 m; zócalo de 1.2 m; vigas de 0.5 m
-cada 4 m; tarima de 0.2 m; escalera con contrahuella de 0.17 m y huella de 0.28 m. Las medidas de la zona de
-secretaría salen de la escala del croquis (el pasillo de 3 m como referencia).
+Medidas estimadas de las fotos (`referencias/pabellon/`, ver `referencias/analisis_fotos.md`): baldosa de 0.4 m;
+pasillo de 4 m (9 a 10 baldosas) y 56 m de largo; ambientes de 8.5 m de fondo; Info 1 e Info 2 de 10.5 m (48 carpetas),
+Info 3 de 13 m (70 carpetas), Laboratorio A de 10 m (el más chico); una puerta por ambiente de 1.0 × 2.4 m con sobreluz
+(Laboratorio A: doble hoja de 1.5 m) que abre hacia el pasillo; ventanas exteriores de 2.3 × 2.7 m con alféizar a 1.2 m;
+ventanas altas al pasillo de 3.6 a 4.6 m; zócalo de 1.2 m; vigas de 0.5 m cada 4 m; tarima de 0.2 m solo en las aulas;
+cabinas de madera de 2.7 m de alto al fondo; escalera con contrahuella de 0.17 m y huella de 0.28 m. La zona de
+secretaría sigue las proporciones del croquis.
+
+Texturas desde fotos: `py herramientas/texturas_fotos.py referencias/pabellon GemeloDigital/recursos/texturas`.
+`piso_terrazo` sale de dos baldosas de `foto_34` llevadas a un cuadrado con una homografía (esquinas marcadas a mano),
+iluminación aplanada (división entre un desenfoque gaussiano), 2×2 baldosas con junta en los bordes para que repita
+sin costura; normales y rugosidad salen de la junta y la luminancia.
 
 Simplificaciones del pabellón:
 - Es el tercer piso: solo se modela este piso y el primer tramo de la escalera que baja.
 - Hay una sola entrada (mampara de vidrio hacia el descanso de la escalera). Un agente cuenta como evacuado al
   llegar al inicio de la escalera.
-- Las rutas alternativas están dentro del piso: cada aula Info tiene dos puertas y la secretaría tiene dos salidas
-  (al pasillo y al pasillo de profesores).
-- Las puertas se modelan abiertas para no cerrar las rutas.
+- Cada ambiente tiene una sola puerta. La ruta alternativa dentro del piso es la vuelta por la secretaría
+  (puerta al pasillo y puerta al pasillo de profesores, que también sale al pasillo) y el paso a cada lado de la
+  cabina de técnicos al fondo.
+- Las puertas se modelan abiertas hacia el pasillo, como en las fotos; las hojas son obstáculos en el pasillo.
 
 ## Controles
 Tecla `H` dentro del programa.

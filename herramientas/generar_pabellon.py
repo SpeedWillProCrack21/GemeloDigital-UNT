@@ -29,7 +29,7 @@ PSIMPLE = M["puerta_simple"]
 VENT = M["ventana"]
 VALTA = M["ventana_alta"]
 TAR = M["tarima"]
-CON_PUERTA_DOBLE = ("aula", "laboratorio")
+CON_PUERTA_GRANDE = ("aula", "laboratorio")
 
 datos = []          # lineas para el motor (coordenadas del motor: x, y arriba, z = -Y)
 luminarias = []
@@ -62,6 +62,7 @@ COLORES = {
     "Luminaria": ((0.95, 0.95, 0.90, 1), 0.5),
     "Sanitario": ((0.95, 0.95, 0.97, 1), 0.2),
     "Tabique": ((0.60, 0.62, 0.60, 1), 0.5),
+    "Panel": ((0.20, 0.11, 0.07, 1), 0.6),
     "Texto": ((0.05, 0.05, 0.05, 1), 1.0),
 }
 
@@ -242,9 +243,8 @@ def ventana(nombre, horizontal, fijo, a, b, z0, z1, divisiones=2, travesano=None
     marco("Marco_" + nombre, horizontal, fijo, a, b, z0, z1, divisiones, travesano)
 
 
-def hojas(nombre, horizontal, fijo, c, ancho, alto, lado, dobles):
-    """hojas de puerta abiertas 90 grados hacia 'lado' (+1/-1 sobre la normal del muro)"""
-    n = 2 if dobles else 1
+def hojas(nombre, horizontal, fijo, c, ancho, alto, lado, n):
+    """n hojas de puerta abiertas 90 grados hacia 'lado' (+1/-1 sobre la normal del muro)"""
     w = ancho / n
     g = 0.045
     for k in range(n):
@@ -259,14 +259,15 @@ def hojas(nombre, horizontal, fijo, c, ancho, alto, lado, dobles):
             bloque(nom, d0, u0, 0.0, d1, u1, alto, "Puerta")
 
 
-def vano_puerta(nombre, horizontal, fijo, ini, c, tipo, lado, ambiente):
+def vano_puerta(nombre, horizontal, fijo, ini, c, tipo, lado, ambiente, ancho=None, n_hojas=None):
     """devuelve el vano para el muro y crea hojas y sobreluz"""
-    grande = tipo in CON_PUERTA_DOBLE
-    ancho = PUERTA["ancho"] if grande else PSIMPLE["ancho"]
+    grande = tipo in CON_PUERTA_GRANDE
+    ancho = ancho or (PUERTA["ancho"] if grande else PSIMPLE["ancho"])
     alto = PUERTA["alto"] if grande else PSIMPLE["alto"]
-    tope = alto + (PUERTA["sobreluz"] if grande else 0.0)
+    # el sobreluz no debe tocar la ventana alta: cortes que se tocan rompen el booleano exacto
+    tope = min(alto + (PUERTA["sobreluz"] if grande else 0.0), VALTA["desde"] - 0.15)
     a, b = ini + c - ancho / 2, ini + c + ancho / 2
-    hojas(nombre, horizontal, fijo, ini + c, ancho, alto, lado, grande)
+    hojas(nombre, horizontal, fijo, ini + c, ancho, alto, lado, n_hojas or (PUERTA["hojas"] if grande else 1))
     if grande:
         ventana("Sobreluz_" + nombre, horizontal, fijo, a, b, alto, tope, 2)
     px, py = (ini + c, fijo) if horizontal else (fijo, ini + c)
@@ -371,50 +372,73 @@ def interior(x0, x1, y0, y1):
     return min(x0, x1) + e, max(x0, x1) - e, y0 + e, y1 - e
 
 
-def amoblar_aula(nom, xi0, xi1, yi0, yi1, frente):
+def amoblar_aula(nom, xi0, xi1, yi0, yi1, frente, cupo):
+    # carpetas en 4 pares de columnas, mirando a la pizarra; se llenan filas desde adelante
     adelante = 1 if frente == "fin" else -1
-    ya, yb = (yi0 + 1.0, yi1 - TAR["fondo"] - 1.0) if adelante > 0 else (yi0 + TAR["fondo"] + 1.0, yi1 - 1.0)
-    paso_par, dentro = 1.9, 0.65
-    ancho = 3 * paso_par + dentro
-    x_ini = (xi0 + xi1) / 2 - ancho / 2
-    filas = int((yb - ya) / 1.0) + 1
-    n = 0
-    for f in range(filas):
-        y = ya + f * 1.0
+    y_frente = (yi1 - TAR["fondo"] - 1.0) if adelante > 0 else (yi0 + TAR["fondo"] + 1.0)
+    y_fondo = yi0 + 0.6 if adelante > 0 else yi1 - 0.6
+    paso_par, dentro, paso_fila = 1.9, 0.65, 0.95
+    x_ini = (xi0 + xi1) / 2 - (3 * paso_par + dentro) / 2
+    n, f = 0, 0
+    while n < cupo:
+        y = y_frente - adelante * f * paso_fila
+        if (y - y_fondo) * adelante < 0:
+            break
         for p in range(4):
             for k in range(2):
-                n += 1
-                poner("Carpeta_%s_%02d" % (nom, n), "carpeta", x_ini + p * paso_par + k * dentro, y, mirar(0, adelante))
+                if n < cupo:
+                    n += 1
+                    poner("Carpeta_%s_%02d" % (nom, n), "carpeta", x_ini + p * paso_par + k * dentro, y, mirar(0, adelante))
+        f += 1
+    print("  %s: %d carpetas" % (nom, n))
 
 
-def amoblar_laboratorio(nom, xi0, xi1, yi0, yi1, frente):
+def amoblar_laboratorio(nom, s, xi0, xi1, yi0, yi1, frente, puertas_y):
+    # computadoras contra las paredes y el centro libre (fotos 45-63)
     adelante = 1 if frente == "fin" else -1
-    ya, yb = (yi0 + 0.9, yi1 - TAR["fondo"] - 0.6) if adelante > 0 else (yi0 + TAR["fondo"] + 0.6, yi1 - 0.9)
-    xm = (xi0 + xi1) / 2
-    filas = [(xi0 + 0.3, -1), (xi1 - 0.3, 1), (xm - 0.3, 1), (xm + 0.3, -1)]   # (x de la mesa, hacia donde mira)
+    ya, yb = (yi0 + 1.2, yi1 - 2.0) if adelante > 0 else (yi0 + 2.0, yi1 - 1.2)
+    xe_in, xc_in = (xi1, xi0) if s > 0 else (xi0, xi1)
     n = 0
+
+    def puesto(x, y, dx, dy):
+        nonlocal n
+        n += 1
+        poner("Mesa_%s_%02d" % (nom, n), "mesa_pc", x, y, mirar(dx, dy))
+        poner("Silla_%s_%02d" % (nom, n), "silla", x - dx * 0.6, y - dy * 0.6, mirar(dx, dy))
+
     y = ya + 0.6
     while y <= yb - 0.6 + 1e-6:
-        for x, d in filas:
-            n += 1
-            poner("Mesa_%s_%02d" % (nom, n), "mesa_pc", x, y, mirar(d, 0))
-            poner("Silla_%s_%02d" % (nom, n), "silla", x - d * 0.6, y, mirar(d, 0))
+        puesto(xe_in - s * 0.3, y, s, 0)
+        if all(abs(y - p) > 1.3 for p in puertas_y):
+            puesto(xc_in + s * 0.3, y, -s, 0)
         y += 1.25
+    # fila contra el muro del fondo
+    y_pared = yi0 + 0.3 if adelante > 0 else yi1 - 0.3
+    x = min(xi0, xi1) + 1.9
+    while x <= max(xi0, xi1) - 1.9 + 1e-6:
+        puesto(x, y_pared, 0, -adelante)
+        x += 1.25
 
 
-def frente_aula(nom, s, xi0, xi1, yi0, yi1, frente):
+def frente_aula(nom, s, xi0, xi1, yi0, yi1, frente, con_tarima):
     adelante = 1 if frente == "fin" else -1
+    prof = TAR["fondo"] if con_tarima else 1.6
     if adelante > 0:
-        t0, t1, yp = yi1 - TAR["fondo"], yi1, yi1 - 0.02
+        t0, t1, yp = yi1 - prof, yi1, yi1 - 0.02
     else:
-        t0, t1, yp = yi0, yi0 + TAR["fondo"], yi0 + 0.02
-    bloque("Tarima_" + nom, xi0, t0, 0.0, xi1, t1, TAR["alto"], "Tarima")
+        t0, t1, yp = yi0, yi0 + prof, yi0 + 0.02
+    zt = TAR["alto"] if con_tarima else 0.0
+    if con_tarima:
+        bloque("Tarima_" + nom, xi0, t0, 0.0, xi1, t1, zt, "Tarima")
     xm = (xi0 + xi1) / 2
-    bloque("Pizarra_" + nom, xm - 1.8, yp, 1.0, xm + 1.8, yp - adelante * 0.03, 2.2, "Pizarra")
-    bloque("Ecran_" + nom, xm - 1.2, yp - adelante * 0.05, 2.3, xm + 1.2, yp - adelante * 0.07, 4.1, "Ecran")
+    # pizarra larga y ecran del lado de las ventanas (fotos 64-68)
+    bloque("Pizarra_" + nom, xm - 2.2, yp, 0.95, xm + 2.2, yp - adelante * 0.03, 2.15, "Pizarra")
+    xec = xm + s * 1.0
+    bloque("Ecran_" + nom, xec - 1.2, yp - adelante * 0.05, 2.0, xec + 1.2, yp - adelante * 0.07, 4.0, "Ecran")
     xe_in = xi1 if s > 0 else xi0
-    poner("Escritorio_" + nom, "escritorio", xe_in - s * 1.3, (t0 + t1) / 2, mirar(0, -adelante), TAR["alto"])
-    poner("Proyector_" + nom, "proyector", xm, (t0 + t1) / 2 - adelante * 3.0, 0.0, H - 1.0)
+    poner("Escritorio_" + nom, "escritorio", xe_in - s * 1.2, (t0 + t1) / 2, mirar(0, -adelante), zt)
+    poner("Silla_Profesor_" + nom, "silla", xe_in - s * 1.2, (t0 + t1) / 2 + adelante * 0.6, mirar(0, -adelante), zt)
+    poner("Proyector_" + nom, "proyector", xm, (t0 + t1) / 2 - adelante * 3.5, 0.0, H - 1.0)
 
 
 def amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo):
@@ -480,11 +504,18 @@ def ambiente(R):
     nb = R.get("bahias", max(1, int(round(R["largo"] / G["vano_columnas"]))))
     ys = [y0 + R["largo"] * k / nb for k in range(nb + 1)]
     bahias = list(zip(ys[:-1], ys[1:]))
-    hacia_dentro = s          # la normal del muro del pasillo hacia el ambiente
+    hacia_pasillo = -s        # las puertas abren hacia el pasillo (foto_03, foto_11)
 
-    # muro al pasillo: puertas y ventanas altas
-    vanos = [vano_puerta("%s_%d" % (nom, i + 1), False, xc, y0, p, tipo, hacia_dentro, nom)
+    # muro al pasillo: puerta y ventanas altas
+    vanos = [vano_puerta("%s_%d" % (nom, i + 1), False, xc, y0, p, tipo, hacia_pasillo, nom,
+                         R.get("ancho_puerta"), R.get("hojas"))
              for i, p in enumerate(R.get("puertas", []))]
+    if "vano" in R:
+        # paso abierto sin puerta
+        a, b = R["vano"]
+        vanos.append((a, b, -0.1, PUERTA["alto"] + 0.6))
+        mx, mz = motor(xc, y0 + (a + b) / 2)
+        datos.append("puerta %s %.3f %.3f %.2f" % (nom, mx, mz, b - a))
     if tipo not in ("zona", "bano"):
         for k, (a, b) in enumerate(bahias):
             vanos.append((a - y0 + 0.35, b - y0 - 0.35, VALTA["desde"], VALTA["hasta"]))
@@ -526,12 +557,15 @@ def ambiente(R):
     mx1, mz1 = motor(max(xc, xe), y0)
     datos.append("ambiente %s %s %.3f %.3f %.3f %.3f" % (nom, tipo, mx0, mz0, mx1, mz1))
 
+    frente = R.get("frente", "fin")
     if tipo in ("aula", "laboratorio"):
-        frente_aula(nom, s, xi0, xi1, yi0, yi1, R.get("frente", "fin"))
+        frente_aula(nom, s, xi0, xi1, yi0, yi1, frente, tipo == "aula")
         if tipo == "aula":
-            amoblar_aula(nom, xi0, xi1, yi0, yi1, R.get("frente", "fin"))
+            amoblar_aula(nom, xi0, xi1, yi0, yi1, frente, R.get("carpetas", 48))
         else:
-            amoblar_laboratorio(nom, xi0, xi1, yi0, yi1, R.get("frente", "fin"))
+            amoblar_laboratorio(nom, s, xi0, xi1, yi0, yi1, frente, [y0 + p for p in R.get("puertas", [])])
+        luces_ambiente(nom, xi0, xi1, yi0, yi1, bahias)
+    elif tipo == "tecnica":
         luces_ambiente(nom, xi0, xi1, yi0, yi1, bahias)
     elif tipo != "zona":
         amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo)
@@ -560,6 +594,43 @@ def muro_interno(i, w):
     muro("Muro_Interno_%d" % (i + 1), x0, y0, x1, y1, vanos)
 
 
+def cabina(c):
+    """cuarto de tabiques de madera que no llega al techo (fotos 01-05)"""
+    nom = "Cabina_" + c["nombre"]
+    x0, x1 = c["x"]
+    y0, y1 = c["y"]
+    h, g = c["alto"], 0.06
+    cara, pos = c["puerta"]
+    wp, hp = PSIMPLE["ancho"], PSIMPLE["alto"]
+    bm = bmesh.new()
+    lados = {"x0": (False, x0, y0, y1), "x1": (False, x1, y0, y1), "y0": (True, y0, x0, x1), "y1": (True, y1, x0, x1)}
+    for k, (horizontal, fijo, a, b) in lados.items():
+        tramos = [(a, b, 0.0, h)]
+        if k == cara:
+            p = a + pos
+            tramos = [(a, p - wp / 2, 0.0, h), (p + wp / 2, b, 0.0, h), (p - wp / 2, p + wp / 2, hp, h)]
+        for u0, u1, z0, z1 in tramos:
+            if horizontal:
+                caja(bm, u0, fijo - g / 2, z0, u1, fijo + g / 2, z1)
+            else:
+                caja(bm, fijo - g / 2, u0, z0, fijo + g / 2, u1, z1)
+    caja(bm, x0, y0, h, x1, y1, h + 0.04)
+    objeto(nom, malla(nom, bm, ["Panel"]))
+
+    horizontal, fijo, a, b = lados[cara]
+    afuera = 1 if cara in ("x1", "y1") else -1
+    hojas(nom, horizontal, fijo, a + pos, wp, hp, afuera, 1)
+    px, py = (a + pos, fijo) if horizontal else (fijo, a + pos)
+    mx, mz = motor(px, py)
+    datos.append("puerta %s %.3f %.3f %.2f" % (nom, mx, mz, wp))
+    xi0, xi1, yi0, yi1 = x0 + g, x1 - g, y0 + g, y1 - g
+    poner("Escritorio_" + nom, "escritorio", (xi0 + xi1) / 2, yi1 - 0.6, mirar(0, 1))
+    poner("Silla_" + nom, "silla", (xi0 + xi1) / 2, yi1 - 1.2, mirar(0, 1))
+    mx0, mz0 = motor(x0, y1)
+    mx1, mz1 = motor(x1, y0)
+    datos.append("ambiente %s oficina %.3f %.3f %.3f %.3f" % (nom, mx0, mz0, mx1, mz1))
+
+
 def fachada(nombre, y, muro_id):
     xa, xb = -(A / 2 + F), A / 2 + F
     lado = -1 if muro_id == "inicio" else 1      # las puertas abren hacia afuera
@@ -572,7 +643,7 @@ def fachada(nombre, y, muro_id):
         u0 = min(sal["x"] - w / 2, -(A / 2 - 0.25))
         u1 = max(sal["x"] + w / 2, A / 2 - 0.25)
         vanos.append((u0 - xa, u1 - xa, -0.1, h + PUERTA["sobreluz"]))
-        hojas("Salida_" + sal["nombre"], True, y, sal["x"], w, h, lado, True)
+        hojas("Salida_" + sal["nombre"], True, y, sal["x"], w, h, lado, 2)
         ventana("Sobreluz_Salida_" + sal["nombre"], True, y, sal["x"] - w / 2, sal["x"] + w / 2, h, h + PUERTA["sobreluz"], 2)
         # mampara de vidrio a los lados de la puerta, dentro del ancho del pasillo
         for d in (-1, 1):
@@ -687,6 +758,24 @@ def renders(carpeta):
     sc.display.shading.light = 'STUDIO'
     sc.display.shading.color_type = 'MATERIAL'
     sc.display.shading.show_shadows = True
+    sc.view_settings.view_transform = 'Standard'
+    sc.view_settings.exposure = 0.4
+
+    # el piso de las vistas lleva la textura sacada de las fotos (1 repeticion = 2x2 baldosas)
+    ruta_piso = os.path.join(os.path.dirname(os.path.abspath(SALIDA)), "texturas", "piso_terrazo_diff.jpg")
+    if os.path.exists(ruta_piso):
+        mp = material("Piso")
+        nodo = mp.node_tree.nodes.new("ShaderNodeTexImage")
+        nodo.image = bpy.data.images.load(ruta_piso)
+        bsdf = next(n for n in mp.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        mp.node_tree.links.new(nodo.outputs["Color"], bsdf.inputs["Base Color"])
+        mp.node_tree.nodes.active = nodo
+        esc = 1.0 / (2 * G["baldosa"])
+        for ob in sc.objects:
+            if ob.type == 'MESH' and ob.data.materials and ob.data.materials[0] == mp:
+                for d in ob.data.uv_layers.active.data:
+                    d.uv = (d.uv[0] * esc, d.uv[1] * esc)
+        sc.display.shading.color_type = 'TEXTURE'
     sc.render.image_settings.file_format = 'JPEG'
     sc.render.image_settings.quality = 88
 
@@ -703,6 +792,8 @@ def renders(carpeta):
     for r in M.get("subambientes", []):
         if r["tipo"] != "paso":
             rotulo(r["nombre"], sum(r["x"]) / 2, sum(r["y"]) / 2, 0.35)
+    for c in M.get("cabinas", []):
+        rotulo(c["nombre"], sum(c["x"]) / 2, sum(c["y"]) / 2, 0.4)
     fd = M["escalera"]["fondo_descanso"]
     rotulo("ENTRADA", 0.0, -fd / 2, 0.55)
     rotulo("ESCALERA", -(A / 2 + 3.0), -fd / 2, 0.55)
@@ -765,6 +856,8 @@ def main():
         subambiente(r)
     for i, w in enumerate(M.get("muros_internos", [])):
         muro_interno(i, w)
+    for c in M.get("cabinas", []):
+        cabina(c)
     fachada("Muro_Fachada_Inicio", 0.0, "inicio")
     fachada("Muro_Fachada_Fin", L, "fin")
     estructura()
