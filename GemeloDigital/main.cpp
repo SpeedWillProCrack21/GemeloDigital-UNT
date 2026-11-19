@@ -8,6 +8,7 @@
 #include "Selector.h"
 #include "Gizmo.h"
 #include "InspectorVertices.h"
+#include <direct.h>
 
 int ancho = 1280, alto = 720;
 const int NUM_AGENTES = 25;
@@ -28,11 +29,15 @@ InspectorVertices inspector;
 Selector selector;
 Gizmo gizmo;
 Objeto* objSel = NULL;
-glm::vec3 ultimoPunto(-20, 0, 8.3f);
+glm::vec3 ultimoPunto(0, 0, -20);
 glm::vec3 golpeRayo;
 
 bool verGrilla = false, verRutas = true, verNormales = false, verFrustum = false, verEstados = true, verSombras = true;
 bool arrastrando = false;
+bool pedirCaptura = false;
+int autoCaptura = -1;     // con --capturas: camara que toca guardar
+string escenarioAuto;     // --escenario incendio|sismo|evacuacion: experimento reproducible
+float duracionAuto = 0;   // --duracion s: exporta metricas y cierra
 double ratonX = 0, ratonY = 0;
 
 void ayuda() {
@@ -46,6 +51,7 @@ void ayuda() {
     cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
     cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
     cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras" << endl;
+    cout << " F12 guardar captura en capturas/" << endl;
     cout << "----------------------------------------------------------------------" << endl;
 }
 
@@ -188,6 +194,7 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
         case GLFW_KEY_F: if (soloPress) verFrustum = !verFrustum; break;
         case GLFW_KEY_O: if (soloPress) verEstados = !verEstados; break;
         case GLFW_KEY_J: if (soloPress) verSombras = !verSombras; break;
+        case GLFW_KEY_F12: if (soloPress) pedirCaptura = true; break;
     }
 }
 
@@ -221,6 +228,32 @@ void dibujarFrustum(Camara* c) {
         lineas.linea(p[aristas[k][0]], p[aristas[k][1]], k < 4 ? cerca : (k < 8 ? lejos : lado));
 }
 
+// BMP de 24 bits: cabecera de 54 bytes y las filas de abajo hacia arriba, igual que las entrega glReadPixels
+void guardarCaptura() {
+    static int n = 0;
+    _mkdir("capturas");
+    string ruta = "capturas/captura_" + to_string(n++) + ".bmp";
+    int fila = (ancho * 3 + 3) & ~3;
+    vector<unsigned char> px(fila * alto);
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    glReadPixels(0, 0, ancho, alto, GL_BGR, GL_UNSIGNED_BYTE, px.data());
+
+    unsigned char cab[54] = { 'B', 'M' };
+    auto poner = [&](int pos, int v) { for (int k = 0; k < 4; k++) cab[pos + k] = (v >> (8 * k)) & 255; };
+    poner(2, 54 + (int)px.size());
+    poner(10, 54);
+    poner(14, 40);
+    poner(18, ancho);
+    poner(22, alto);
+    cab[26] = 1;
+    cab[28] = 24;
+    poner(34, (int)px.size());
+    ofstream f(ruta, ios::binary);
+    f.write((char*)cab, 54);
+    f.write((char*)px.data(), px.size());
+    cout << "Captura: " << ruta << endl;
+}
+
 // misma curva de tonos y gamma que el shader, para que el fondo coincida con la niebla
 glm::vec3 aPantalla(glm::vec3 c) {
     c = glm::clamp((c * (2.51f * c + 0.03f)) / (c * (2.43f * c + 0.59f) + 0.14f), 0.0f, 1.0f);
@@ -241,7 +274,13 @@ bool cargarPersonaje() {
     return true;
 }
 
-int main() {
+int main(int argc, char** argv) {
+    for (int i = 1; i < argc; i++) {
+        string a = argv[i];
+        if (a == "--capturas") autoCaptura = 0;
+        else if (a == "--escenario" && i + 1 < argc) escenarioAuto = argv[++i];
+        else if (a == "--duracion" && i + 1 < argc) duracionAuto = atof(argv[++i]);
+    }
     if (!glfwInit()) {
         cout << "No se pudo iniciar GLFW" << endl;
         return -1;
@@ -279,21 +318,23 @@ int main() {
     if (!shLineas.cargar("shaders/lineas.vert", "shaders/lineas.frag")) return -1;
     if (!shParticulas.cargar("shaders/particula.vert", "shaders/particula.frag")) return -1;
 
-    cout << "Cargando edificio y personaje..." << endl;
+    cout << "Cargando pabellon y personaje..." << endl;
     if (!escena.construir()) return -1;
     if (!cargarPersonaje()) return -1;
 
     sombras.iniciar(4096);
     sombras.ajustar(escena.cenital->direccion, escena.limMin, glm::vec3(escena.limMax.x, escena.ALTURA_TECHO, escena.limMax.z));
-    particulas.iniciar(2.6f);
+    particulas.iniciar(escena.ALTURA_TECHO);
     lineas.iniciar();
     sim.iniciar(NUM_AGENTES);
 
     camSeg = new CamaraSeguimiento();
     camIns = new CamaraInspeccion();
-    camaras.push_back(new CamaraLibre(glm::vec3(-33, 1.65f, 8.3f), 90.0f));
-    camaras.push_back(new CamaraOrbital(glm::vec3(-25, 0, 14), 42));
-    camaras.push_back(new CamaraCenital(glm::vec3(-25, 0, 15)));
+    // libre: en el descanso de la escalera mirando por la mampara hacia el pasillo (-z)
+    glm::vec3 cp = escena.centroPasillo();
+    camaras.push_back(new CamaraLibre(glm::vec3(cp.x, 1.65f, escena.pasilloMax.z + 2.0f), 0.0f));
+    camaras.push_back(new CamaraOrbital(cp, 48));
+    camaras.push_back(new CamaraCenital(cp));
     camaras.push_back(camSeg);
     camaras.push_back(camIns);
     sim.seleccionado = sim.agentes[0];
@@ -306,19 +347,40 @@ int main() {
     shEscena.setInt("texRugosidad", 2);
     shEscena.setInt("texEmisiva", 3);
     shEscena.setInt("texPiso", 5);
-    shEscena.setFloat("alturaHumo", 2.6f);
+    shEscena.setFloat("alturaHumo", escena.ALTURA_TECHO);
     shEscena.setFloat("resalte", 0.0f);
 
     const float PASO = 1.0f / 60.0f;
     float acumulado = 0, tTitulo = 0;
     int cuadros = 0;
-    double antes = glfwGetTime();
+    double antes = glfwGetTime(), inicioBucle = antes;
 
     while (!glfwWindowShouldClose(ventana)) {
         double ahora = glfwGetTime();
         float dt = ahora - antes;
         antes = ahora;
         if (dt > 0.25f) dt = 0.25f;
+
+        // experimento por linea de comandos: misma semilla y mismo punto siempre
+        if (!escenarioAuto.empty() && ahora - inicioBucle > 1.0) {
+            particulas.limpiar();
+            if (escenarioAuto == "incendio") sim.iniciarEscenario(sim.crearIncendio(ultimoPunto));
+            else if (escenarioAuto == "sismo") sim.iniciarEscenario(sim.crearSismo(7));
+            else if (escenarioAuto == "evacuacion") sim.iniciarEscenario(sim.crearEvacuacion());
+            escenarioAuto.clear();
+        }
+        if (duracionAuto > 0 && sim.tEscenario >= duracionAuto) {
+            sim.exportarMetricas();
+            sim.resumen();
+            duracionAuto = 0;
+            glfwSetWindowShouldClose(ventana, true);
+        }
+
+        // --capturas: deja correr 3 s la simulacion y guarda una imagen por camara
+        if (autoCaptura >= 0 && ahora - inicioBucle > 3.0 + autoCaptura * 0.5) {
+            camActual = autoCaptura;
+            pedirCaptura = true;
+        }
 
         for (Camara* c : camaras) if (c == camaras[camActual] || c == camSeg) c->teclado(ventana, dt);
 
@@ -376,6 +438,9 @@ int main() {
         escena.dibujar(shEscena, desdeArriba, objSel);
         shEscena.setFloat("corteY", 1e9f);
         sim.dibujar(shEscena, escena.getCubo(), lineas, verGrilla, verRutas, verEstados);
+        shEscena.setFloat("corteY", desdeArriba ? escena.ALTURA_TECHO : 1e9f);
+        escena.dibujarTransparentes(shEscena, desdeArriba, cam->getPosicion());
+        shEscena.setFloat("corteY", 1e9f);
 
         if (objSel) {
             gizmo.dibujar(lineas, objSel);
@@ -392,6 +457,14 @@ int main() {
         // las particulas van al final porque son transparentes
         particulas.dibujar(shParticulas, V, P, cam->getPosicion(), ahora, escena.apagon ? 0.05f : 0.5f);
 
+        if (pedirCaptura) {
+            guardarCaptura();
+            pedirCaptura = false;
+            if (autoCaptura >= 0 && ++autoCaptura >= (int)camaras.size() - 1) {
+                autoCaptura = -1;
+                if (duracionAuto <= 0) glfwSetWindowShouldClose(ventana, true);
+            }
+        }
         glfwSwapBuffers(ventana);
         glfwPollEvents();
     }

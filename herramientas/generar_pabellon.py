@@ -87,6 +87,8 @@ def material(nombre):
     if nombre in bpy.data.materials:
         return bpy.data.materials[nombre]
     color, rug = COLORES[nombre]
+    # los colores de la tabla estan en sRGB (como en una foto); glTF y Blender trabajan en lineal
+    color = tuple(c ** 2.2 for c in color[:3]) + (color[3],)
     m = bpy.data.materials.new(nombre)
     m.diffuse_color = color
     m.roughness = rug

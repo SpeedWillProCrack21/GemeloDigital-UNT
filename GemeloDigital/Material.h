@@ -13,6 +13,7 @@ public:
     GLuint texColor, texNormal, texRugosidad, texEmisiva;
     GLuint texPiso;      // solo con triplanar: textura para las caras que miran hacia arriba
     float triplanar;     // metros que cubre la textura; 0 = usa las UV de la malla
+    float opacidad;      // 1 opaco; menos de 1 va en la pasada transparente (vidrios)
 
     Material(string nombre = "", glm::vec3 color = glm::vec3(0.8f)) {
         this->nombre = nombre;
@@ -22,7 +23,10 @@ public:
         emisivo = 0.0f;
         texColor = texNormal = texRugosidad = texEmisiva = texPiso = 0;
         triplanar = 0.0f;
+        opacidad = 1.0f;
     }
+
+    bool transparente() { return opacidad < 0.999f; }
 
     void enlazar(GLenum unidad, GLuint tex) {
         glActiveTexture(unidad);
@@ -35,6 +39,7 @@ public:
         sh.setFloat("material.especular", especular);
         sh.setFloat("material.emisivo", emisivo);
         sh.setFloat("material.triplanar", triplanar);
+        sh.setFloat("material.opacidad", opacidad);
         sh.setInt("material.usaColor", texColor != 0);
         sh.setInt("material.usaNormal", texNormal != 0);
         sh.setInt("material.usaRugosidad", texRugosidad != 0);

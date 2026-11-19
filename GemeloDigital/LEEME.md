@@ -11,7 +11,7 @@ El .exe debe correr desde la carpeta del proyecto (lee `shaders/` y `recursos/`)
 | GLFW 3.4 | ventana, teclado, ratón | crear el contexto OpenGL 3.3 Core |
 | GLAD (gl 3.3 core) | carga de funciones OpenGL | en Windows las funciones >1.1 se cargan en tiempo de ejecución |
 | GLM 1.0.1 | vectores, matrices, cuaterniones | mismas convenciones que GLSL |
-| cgltf | leer archivos glTF | el edificio está en glTF; un solo .h, sin instalar nada |
+| cgltf | leer archivos glTF | el pabellón se exporta de Blender en glTF; un solo .h, sin instalar nada |
 | ufbx | leer archivos FBX | personaje y animaciones de Mixamo (esqueleto, pesos, curvas) |
 | stb_image | decodificar PNG/JPG | texturas |
 
@@ -20,13 +20,11 @@ El render, las sombras, el skinning, las partículas, la navegación y la simula
 ## Recursos y licencias
 | Recurso | Autor / origen | Licencia |
 |---|---|---|
-| Edificio "3d School" | rahulbangar (Sketchfab) | CC-BY-4.0 (ver `recursos/edificio/LICENCIA.txt`) |
-| Texturas floor_tiles_06, beige_wall_001, concrete_floor_03 | Poly Haven | CC0 |
+| Pabellón de Informática (geometría y texturas) | modelado por el grupo con medidas y fotos propias | propio |
+| Texturas floor_tiles_06, beige_wall_001, concrete_floor_03 | Poly Haven | CC0 (ya no se usan) |
 | Personaje y animaciones | Mixamo (Adobe) | uso libre en proyectos, no redistribuir sueltos |
 
-**Provisional:** el edificio y el personaje son de internet y solo sirven para probar.
-El enunciado pide un entorno reconstruido con medidas propias y avatares de los integrantes.
-El colegio (`recursos/edificio/`, 77 MB) no se sube al repositorio; se reemplaza por el pabellón.
+**Provisional:** el personaje es de Mixamo y solo sirve para probar; se reemplaza por los avatares de los integrantes.
 
 ## Carpetas del repositorio
 | Carpeta | Contenido |
@@ -72,7 +70,15 @@ Simplificaciones del pabellón:
 - Las puertas se modelan abiertas hacia el pasillo, como en las fotos; las hojas son obstáculos en el pasillo.
 
 ## Controles
-Tecla `H` dentro del programa.
+Tecla `H` dentro del programa. `F12` guarda una captura en `capturas/`.
+
+Experimentos reproducibles por línea de comandos (misma semilla y mismo punto cada vez):
+```
+GemeloDigital.exe --escenario incendio --duracion 60
+GemeloDigital.exe --escenario sismo --duracion 60 --capturas
+```
+`--escenario` arranca incendio, sismo o evacuacion al segundo 1; `--duracion` exporta las métricas a los N s del
+escenario y cierra; `--capturas` guarda una imagen por cámara a los 3 s.
 
 ## Simplificaciones del modelo (académicas)
 - Navegación en grilla de 0.3 m con 8 vecinos, generada desde la geometría; A* con heurística octil y suavizado de ruta por línea de vista.
@@ -82,8 +88,9 @@ Tecla `H` dentro del programa.
 - Sismo: escombros en puntos de paso elegidos al azar (semilla), corte de luz y velocidad al 40 % mientras dura.
 - Colisión entre agentes como círculos de 0.25 m.
 - Un agente pasa a "atrapado" si lleva 15 s sin ruta a ninguna salida.
-- Iluminación: una luz cenital con mapa de sombras representa las luminarias del techo (el techo no proyecta sombra), más luces puntuales por ambiente.
-- Las salidas están marcadas en tres ambientes; el modelo descargado no trae puertas al exterior.
+- Iluminación: una luz cenital con mapa de sombras representa las luminarias del techo (el techo no proyecta sombra), más una luz puntual por ambiente en el centro de sus luminarias (el pasillo, una cada 4 luminarias), porque el shader admite 32 luces. Luces de emergencia en la escalera y cada 12 m del pasillo.
+- Techo: lo que está por encima de 4.7 m (vigas, losa, luminarias) se oculta al mirar desde arriba y no proyecta sombra; el humo se acumula bajo esa altura.
+- Vidrios: mezcla alfa en una pasada aparte, ordenados del más lejano al más cercano, sin escribir profundidad.
 
 ## Métricas
 `F6` genera `metricas_<escenario>_<hora>_agentes.csv`, `_eventos.csv` y `_resumen.txt`.

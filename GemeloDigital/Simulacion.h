@@ -31,7 +31,7 @@ private:
         uniform_int_distribution<int> r(0, nav.total() - 1);
         for (int k = 0; k < 5000; k++) {
             int c = r(rng);
-            if (nav.libre(c)) return nav.centro(c);
+            if (nav.libre(c) && escena.interior(nav.centro(c))) return nav.centro(c);
         }
         return salidas[0];
     }
@@ -285,22 +285,31 @@ public:
 
     void armarMapa() {
         nav.construir(escena.objetos, escena.limMin, escena.limMax, 0.2f);
-        nav.conservarAlcanzable(glm::vec3(-20.0f, 0, 8.3f));
+        nav.conservarAlcanzable(escena.centroPasillo());
         dnx = (int)ceil(nav.nx * nav.tam) + 1;
         dnz = (int)ceil(nav.nz * nav.tam) + 1;
     }
 
     void iniciar(int n) {
         armarMapa();
-        glm::vec3 puntos[3] = { glm::vec3(-54.9f, 0, 0.8f), glm::vec3(-9.0f, 0, 33.2f), glm::vec3(-37.2f, 0, 25.7f) };
-        nombresSalidas = { "salida lab. computo", "salida lab. quimica", "salida sala de conferencias" };
-        for (int i = 0; i < 3; i++) salidas.push_back(nav.centro(nav.libreCercana(puntos[i])));
+        // salidas, puntos del sismo y pasillo del carrito salen de pabellon_datos.txt
+        for (auto& s : escena.salidasDatos) {
+            salidas.push_back(nav.centro(nav.libreCercana(s.second)));
+            nombresSalidas.push_back("salida " + s.first);
+        }
 
-        puntosDePaso = { glm::vec3(-30, 0, 8.3f), glm::vec3(-19, 0, 8.3f), glm::vec3(-12.3f, 0, 13.5f),
-                         glm::vec3(-37.8f, 0, 5.5f), glm::vec3(-25.8f, 0, 10.6f), glm::vec3(-8, 0, 19.1f), glm::vec3(-3.9f, 0, 6.3f) };
-        pasilloIni = glm::vec3(-34, 0, 8.6f);
-        pasilloFin = glm::vec3(-8, 0, 8.6f);
-        pasoTrabado = glm::vec3(-3.9f, 0, 6.0f);
+        // escombros: delante de las puertas que dan al pasillo y en tramos del pasillo
+        glm::vec3 c = escena.centroPasillo();
+        for (Puerta& p : escena.puertas)
+            if (escena.daAlPasillo(p)) puntosDePaso.push_back(p.pos + glm::normalize(glm::vec3(c.x - p.pos.x, 0, 0)) * 1.2f);
+        for (float z = escena.pasilloMax.z - 8.0f; z > escena.pasilloMin.z + 4.0f; z -= 10.0f)
+            puntosDePaso.push_back(glm::vec3(c.x, 0, z));
+
+        pasilloIni = glm::vec3(c.x, 0, escena.pasilloMax.z - 4.0f);
+        pasilloFin = glm::vec3(c.x, 0, escena.pasilloMin.z + 8.0f);
+        // paso que se traba en la evacuacion: la puerta del aula mas grande
+        pasoTrabado = c;
+        for (Puerta& p : escena.puertas) if (p.ambiente == "Info_3") pasoTrabado = p.pos;
         reiniciar(n);
     }
 

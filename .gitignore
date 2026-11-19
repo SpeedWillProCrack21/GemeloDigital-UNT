@@ -13,6 +13,7 @@ GemeloDigital/makefile.win
 config.txt
 
 # salidas de la simulacion
+GemeloDigital/capturas/
 GemeloDigital/metricas_*
 GemeloDigital/registro_voz.csv
 

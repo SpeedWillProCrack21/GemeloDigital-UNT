@@ -38,6 +38,13 @@ private:
             }
             m->texNormal = textura(gm.normal_texture.texture, false);
             m->texEmisiva = textura(gm.emissive_texture.texture, true);
+            if (gm.alpha_mode == cgltf_alpha_mode_blend && gm.has_pbr_metallic_roughness)
+                m->opacidad = gm.pbr_metallic_roughness.base_color_factor[3];
+            if (m->nombre == "Vidrio" && !m->transparente()) m->opacidad = 0.25f;
+            // luminarias: brillo propio = factor emisivo * intensidad
+            float e = max(gm.emissive_factor[0], max(gm.emissive_factor[1], gm.emissive_factor[2]));
+            if (gm.has_emissive_strength) e *= gm.emissive_strength.emissive_strength;
+            m->emisivo = 0.6f * e;
             materiales.push_back(m);
         }
     }

@@ -5,6 +5,24 @@
 #include "Luz.h"
 #include <vector>
 #include <cmath>
+#include <map>
+#include <fstream>
+#include <sstream>
+#include <algorithm>
+
+// ambiente del pabellon (rectangulo en planta) tal como lo deja el generador
+struct Zona {
+    string nombre, tipo;
+    glm::vec3 mn, mx;
+    bool contiene(glm::vec3 p) { return p.x >= mn.x && p.x <= mx.x && p.z >= mn.z && p.z <= mx.z; }
+    glm::vec3 centro() { return (mn + mx) * 0.5f; }
+};
+
+struct Puerta {
+    string ambiente;
+    glm::vec3 pos;
+    float ancho;
+};
 
 class Escena {
 private:
@@ -25,21 +43,82 @@ private:
         return m;
     }
 
-    LuzPuntual* lampara(float x, float z, float inten) {
-        LuzPuntual* l = new LuzPuntual(glm::vec3(x, 2.3f, z), glm::vec3(1.0f, 0.96f, 0.9f), inten);
+    LuzPuntual* lampara(glm::vec3 p, float inten) {
+        LuzPuntual* l = new LuzPuntual(p, glm::vec3(1.0f, 0.96f, 0.9f), inten);
+        // con el techo a 5 m la luz tiene que llegar mas lejos que en el colegio
+        l->kl = 0.045f;
+        l->kq = 0.012f;
         luces.push_back(l);
         return l;
     }
 
-    void emergencia(float x, float z) {
-        LuzPuntual* l = new LuzPuntual(glm::vec3(x, 2.2f, z), glm::vec3(1.0f, 0.12f, 0.06f), 1.5f);
+    void emergencia(glm::vec3 p) {
+        LuzPuntual* l = new LuzPuntual(p, glm::vec3(1.0f, 0.12f, 0.06f), 1.5f);
         l->deEmergencia = true;
         l->encendida = false;
         luces.push_back(l);
     }
 
+    // lee ambientes, puertas, salidas y luminarias que escribe herramientas/generar_pabellon.py
+    bool leerDatos(const string& ruta, map<string, vector<glm::vec3>>& lums) {
+        ifstream f(ruta);
+        if (!f) { cout << "No se pudo leer " << ruta << endl; return false; }
+        string linea, tipo;
+        while (getline(f, linea)) {
+            if (linea.empty() || linea[0] == '#') continue;
+            istringstream ss(linea);
+            ss >> tipo;
+            if (tipo == "ambiente") {
+                Zona z;
+                ss >> z.nombre >> z.tipo >> z.mn.x >> z.mn.z >> z.mx.x >> z.mx.z;
+                z.mn.y = 0;
+                z.mx.y = 0;
+                zonas.push_back(z);
+            } else if (tipo == "puerta") {
+                Puerta p;
+                ss >> p.ambiente >> p.pos.x >> p.pos.z >> p.ancho;
+                p.pos.y = 0;
+                puertas.push_back(p);
+            } else if (tipo == "salida") {
+                string n;
+                glm::vec3 p(0);
+                ss >> n >> p.x >> p.z;
+                salidasDatos.push_back(make_pair(n, p));
+            } else if (tipo == "luminaria") {
+                string amb;
+                glm::vec3 p;
+                ss >> amb >> p.x >> p.y >> p.z;
+                lums[amb].push_back(p);
+            } else if (tipo == "pasillo") {
+                ss >> pasilloMin.x >> pasilloMin.z >> pasilloMax.x >> pasilloMax.z;
+            }
+        }
+        return true;
+    }
+
+    // una luz por ambiente en el centro de sus luminarias (el shader admite 32);
+    // el pasillo se parte en tramos de 4 luminarias
+    void armarLuces(map<string, vector<glm::vec3>>& lums) {
+        for (auto& g : lums) {
+            vector<glm::vec3>& v = g.second;
+            if (g.first == "Pasillo") sort(v.begin(), v.end(), [](glm::vec3 a, glm::vec3 b) { return a.z > b.z; });
+            size_t paso = g.first == "Pasillo" ? 4 : v.size();
+            for (size_t i = 0; i < v.size(); i += paso) {
+                glm::vec3 c(0);
+                size_t n = min(paso, v.size() - i);
+                for (size_t k = i; k < i + n; k++) c += v[k];
+                lampara(c / (float)n, 0.15f + 0.04f * n);
+            }
+        }
+        // emergencia: en la escalera y cada 12 m en los muros del pasillo, alternando lados
+        for (auto& s : salidasDatos) emergencia(s.second + glm::vec3(0, 2.6f, 0));
+        int k = 0;
+        for (float z = pasilloMax.z - 6.0f; z > pasilloMin.z; z -= 12.0f, k++)
+            emergencia(glm::vec3(k % 2 ? pasilloMax.x - 0.15f : pasilloMin.x + 0.15f, 2.8f, z));
+    }
+
 public:
-    const float ALTURA_TECHO = 2.05f;
+    const float ALTURA_TECHO = 4.7f;   // las vigas empiezan en 4.75 m: de ahi para arriba es techo
 
     vector<Objeto*> objetos;
     vector<Luz*> luces;
@@ -47,10 +126,16 @@ public:
     glm::vec3 limMin, limMax;
     bool apagon;
 
+    vector<Zona> zonas;
+    vector<Puerta> puertas;
+    vector<pair<string, glm::vec3>> salidasDatos;
+    glm::vec3 pasilloMin, pasilloMax;
+
     Escena() {
         cubo = NULL;
         apagon = false;
         tiempo = 0;
+        pasilloMin = pasilloMax = glm::vec3(0.0f);
     }
 
     Malla* getCubo() { return cubo; }
@@ -58,10 +143,12 @@ public:
     bool construir() {
         cubo = Malla::crearCubo();
 
-        // el modelo viene al doble de tamanio: 0.5 lo deja en metros
-        glm::mat4 raiz = glm::scale(glm::mat4(1.0f), glm::vec3(0.5f));
-        if (!edificio.cargar("recursos/edificio/scene.gltf", raiz, objetos, ALTURA_TECHO)) return false;
-        cout << "Edificio: " << objetos.size() << " piezas, " << edificio.triangulos << " triangulos" << endl;
+        // el pabellon ya viene en metros y con Y hacia arriba (lo exporta Blender)
+        if (!edificio.cargar("recursos/pabellon/pabellon.glb", glm::mat4(1.0f), objetos, ALTURA_TECHO)) return false;
+        cout << "Pabellon: " << objetos.size() << " piezas, " << edificio.triangulos << " triangulos" << endl;
+        map<string, vector<glm::vec3>> lums;
+        if (!leerDatos("recursos/pabellon/pabellon_datos.txt", lums)) return false;
+        cout << zonas.size() << " ambientes, " << puertas.size() << " puertas, " << salidasDatos.size() << " salida(s)" << endl;
 
         limMin = glm::vec3(1e9f);
         limMax = glm::vec3(-1e9f);
@@ -72,16 +159,13 @@ public:
             limMax = glm::max(limMax, mx);
         }
 
-        // texturas de Poly Haven por proyeccion triplanar donde el modelo venia en gris liso
-        Material* baldosa = crearMaterial("floor_tiles_06", 2.0f);
-        Material* pared = crearMaterial("beige_wall_001", 3.0f);
-        pared->texPiso = baldosa->texColor;     // en el pasillo, piso de baldosas y paredes tarrajeadas
-        pared->color = glm::vec3(0.8f);
-        Material* concreto = crearMaterial("concrete_floor_03", 3.0f);
+        // texturas sacadas de las fotos del pabellon (herramientas/texturas_fotos.py), por nombre de material
+        Material* terrazo = crearMaterial("piso_terrazo", 0.8f);   // la textura cubre 2x2 baldosas de 0.4 m
+        terrazo->brillo = 64.0f;     // terrazo pulido
+        terrazo->especular = 0.45f;
         for (Objeto* o : objetos) {
-            bool pasillo = o->nombre.find("Cube") == 0 || o->nombre.find("Cylinder") == 0;
-            if (pasillo && (o->material->nombre == "Material.013" || o->material->nombre == "Material.231")) o->material = pared;
-            else if (o->nombre.find("Estructura_suelo") == 0) o->material = concreto;
+            if (o->material->nombre == "Piso") o->material = terrazo;
+            if (o->material->nombre == "Luminaria") o->obstaculo = false;
         }
 
         matBarrera = new Material("barrera", glm::vec3(0.8f, 0.2f, 0.15f));
@@ -89,14 +173,8 @@ public:
 
         cenital = new LuzDireccional(glm::vec3(0.22f, -1.0f, 0.14f), glm::vec3(1.0f, 0.97f, 0.92f), 0.55f);
         luces.push_back(cenital);
-
-        // luminarias (x, z) en metros: laboratorios, pasillos, sala y aula
-        float lam[][2] = { {-52, 0.5f}, {-44, 0.5f}, {-37.8f, 5}, {-34, 8.3f}, {-26, 8.3f}, {-18, 8.3f}, {-10, 8.3f},
-                           {-3.9f, 7}, {-12.3f, 14}, {-8, 19.1f}, {-34, 17}, {-29, 22}, {-2.5f, 0}, {3, 0}, {-6, 27}, {-6, 31} };
-        for (auto& l : lam) lampara(l[0], l[1], 0.45f);
-
-        float eme[][2] = { {-53.5f, 0.8f}, {-37.8f, 8.3f}, {-12.3f, 8.3f}, {-36, 24.5f}, {-8, 31.5f} };
-        for (auto& e : eme) emergencia(e[0], e[1]);
+        armarLuces(lums);
+        cout << luces.size() << " luces" << endl;
         return true;
     }
 
@@ -106,8 +184,23 @@ public:
         return objetos.back();
     }
 
-    void agregarLampara(float x, float z, float inten = 1.0f) { lampara(x, z, inten); }
-    void agregarEmergencia(float x, float z) { emergencia(x, z); }
+    void agregarLampara(glm::vec3 p, float inten = 1.0f) { lampara(p, inten); }
+    void agregarEmergencia(glm::vec3 p) { emergencia(p); }
+
+    Zona* zona(const string& nombre) {
+        for (Zona& z : zonas) if (z.nombre == nombre) return &z;
+        return NULL;
+    }
+
+    glm::vec3 centroPasillo() { return (pasilloMin + pasilloMax) * 0.5f; }
+
+    // dentro del pabellon (el descanso de la escalera queda afuera de la mampara)
+    bool interior(glm::vec3 p) { return p.z < pasilloMax.z - 0.3f; }
+
+    // puertas que dan al pasillo principal
+    bool daAlPasillo(const Puerta& p) {
+        return fabs(p.pos.x - pasilloMin.x) < 0.05f || fabs(p.pos.x - pasilloMax.x) < 0.05f;
+    }
     Material* material(const string& n) { return edificio.buscarMaterial(n); }
     vector<Material*>& materialesEdificio() { return edificio.getMateriales(); }
     Material* nuevoMaterial(string base, float metros) { return crearMaterial(base, metros); }
@@ -131,24 +224,46 @@ public:
 
     void enviarLuces(Shader& sh) {
         sh.setFloat("ambiente", apagon ? 0.02f : 0.2f);
-        int n = min((int)luces.size(), 24);
+        int n = min((int)luces.size(), 32);
         sh.setInt("numLuces", n);
         sh.setInt("luzConSombra", 0);
         for (int i = 0; i < n; i++) luces[i]->enviar(sh, i);
     }
 
+    // pasada opaca
     void dibujar(Shader& sh, bool sinTecho, Objeto* seleccionado) {
         for (Objeto* o : objetos) {
-            if (sinTecho && o->techo) continue;
+            if ((sinTecho && o->techo) || o->material->transparente()) continue;
             if (o == seleccionado) sh.setFloat("resalte", 1.0f);
             o->dibujar(sh);
             if (o == seleccionado) sh.setFloat("resalte", 0.0f);
         }
     }
 
+    // Vidrios al final, del mas lejano al mas cercano: con mezcla alfa el orden importa,
+    // porque cada vidrio se mezcla con lo que ya esta pintado detras.
+    // No escriben profundidad para no tapar a los que vienen despues.
+    void dibujarTransparentes(Shader& sh, bool sinTecho, glm::vec3 posCamara) {
+        vector<pair<float, Objeto*>> lista;
+        for (Objeto* o : objetos) {
+            if (!o->material->transparente() || (sinTecho && o->techo)) continue;
+            glm::vec3 mn, mx;
+            o->cajaMundo(mn, mx);
+            glm::vec3 d = (mn + mx) * 0.5f - posCamara;
+            lista.push_back(make_pair(glm::dot(d, d), o));
+        }
+        sort(lista.begin(), lista.end(), [](const pair<float, Objeto*>& a, const pair<float, Objeto*>& b) { return a.first > b.first; });
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_FALSE);
+        for (auto& e : lista) e.second->dibujar(sh);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_BLEND);
+    }
+
     void dibujarSombra(Shader& sh) {
         for (Objeto* o : objetos)
-            if (!o->techo) o->dibujar(sh, false);
+            if (!o->techo && !o->material->transparente()) o->dibujar(sh, false);
     }
 
     void liberar() {

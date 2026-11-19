@@ -1,5 +1,5 @@
 #version 330 core
-#define MAX_LUCES 24
+#define MAX_LUCES 32
 
 struct Luz {
     int tipo;          // 0 direccional, 1 puntual, 2 focal
@@ -16,6 +16,7 @@ struct Material {
     float especular;
     float emisivo;
     float triplanar;
+    float opacidad;
     bool usaColor, usaNormal, usaRugosidad, usaEmisiva;
     bool usaPiso;        // en triplanar: otra textura para lo que mira hacia arriba
 };
@@ -171,5 +172,8 @@ void main() {
     c = mix(colorNiebla, c, clamp(f, 0.0, 1.0));
 
     // los calculos se hacen en espacio lineal; al final curva de tonos y gamma 2.2
-    fragColor = vec4(pow(tonos(c), vec3(1.0 / 2.2)), 1.0);
+    // vidrio: el reflejo especular sube la opacidad (se ve mas en angulo rasante)
+    float a = material.opacidad;
+    if (a < 1.0) a = clamp(a + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 3.0), 0.0, 1.0);
+    fragColor = vec4(pow(tonos(c), vec3(1.0 / 2.2)), a);
 }
