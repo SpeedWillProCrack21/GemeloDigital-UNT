@@ -1,0 +1,133 @@
+# generado por herramientas/generar_pabellon.py (coordenadas del motor, metros)
+techo 5.250
+pasillo -1.500 -54.000 1.500 0.000
+puerta Laboratorio_A -1.500 -10.500 1.50
+ambiente Laboratorio_A laboratorio -9.500 -12.000 -1.500 0.000
+puerta Administracion -1.500 -22.250 0.90
+ambiente Administracion zona -9.500 -26.000 -1.500 -12.000
+puerta Sala_Profesores_1 -1.500 -27.000 0.90
+ambiente Sala_Profesores_1 oficina -9.500 -31.000 -1.500 -26.000
+puerta Laboratorio_B -1.500 -32.500 1.50
+ambiente Laboratorio_B laboratorio -9.500 -43.000 -1.500 -31.000
+puerta Sala_Profesores_2 -1.500 -44.000 0.90
+ambiente Sala_Profesores_2 oficina -9.500 -48.000 -1.500 -43.000
+puerta Soporte -1.500 -49.000 0.90
+ambiente Soporte soporte -9.500 -54.000 -1.500 -48.000
+puerta Info_1 1.500 -1.500 1.50
+puerta Info_1 1.500 -10.500 1.50
+ambiente Info_1 aula 1.500 -12.000 9.500 0.000
+puerta Info_2 1.500 -13.500 1.50
+puerta Info_2 1.500 -22.500 1.50
+ambiente Info_2 aula 1.500 -24.000 9.500 -12.000
+puerta Info_3 1.500 -25.500 1.50
+puerta Info_3 1.500 -34.500 1.50
+ambiente Info_3 aula 1.500 -36.000 9.500 -24.000
+puerta Laboratorio_C 1.500 -37.500 1.50
+ambiente Laboratorio_C laboratorio 1.500 -48.000 9.500 -36.000
+puerta Coordinacion 1.500 -49.000 0.90
+ambiente Coordinacion oficina 1.500 -54.000 9.500 -48.000
+ambiente Secretaria secretaria -7.500 -26.000 -3.500 -23.000
+ambiente Archivo oficina -9.500 -26.000 -7.500 -23.000
+ambiente Deposito oficina -3.500 -26.000 -1.500 -23.000
+ambiente Bano bano -3.500 -21.500 -1.500 -17.000
+ambiente Sala_Profesor_A oficina -9.500 -23.000 -5.000 -20.000
+ambiente Sala_Profesor_B oficina -9.500 -20.000 -5.000 -17.000
+ambiente Sala_Reuniones reuniones -9.500 -17.000 -1.500 -12.000
+ambiente Pasillo_Admin paso -5.000 -23.000 -3.500 -17.000
+ambiente Entrada_Admin paso -3.500 -23.000 -1.500 -21.500
+puerta Administracion -4.250 -23.000 0.90
+puerta Administracion -4.250 -17.000 0.90
+puerta Administracion -3.500 -19.500 0.90
+puerta Administracion -5.000 -18.500 0.90
+puerta Administracion -5.000 -21.500 0.90
+puerta Administracion -7.500 -24.500 0.90
+puerta Administracion -3.500 -24.500 0.90
+salida Principal 0.000 2.000 2.40
+salida Posterior 0.000 -56.000 1.80
+luminaria Laboratorio_A -8.100 5.150 -2.000
+luminaria Laboratorio_A -5.500 5.150 -2.000
+luminaria Laboratorio_A -2.900 5.150 -2.000
+luminaria Laboratorio_A -8.100 5.150 -6.000
+luminaria Laboratorio_A -5.500 5.150 -6.000
+luminaria Laboratorio_A -2.900 5.150 -6.000
+luminaria Laboratorio_A -8.100 5.150 -10.000
+luminaria Laboratorio_A -5.500 5.150 -10.000
+luminaria Laboratorio_A -2.900 5.150 -10.000
+luminaria Sala_Profesores_1 -5.500 5.150 -28.500
+luminaria Laboratorio_B -8.100 5.150 -33.000
+luminaria Laboratorio_B -5.500 5.150 -33.000
+luminaria Laboratorio_B -2.900 5.150 -33.000
+luminaria Laboratorio_B -8.100 5.150 -37.000
+luminaria Laboratorio_B -5.500 5.150 -37.000
+luminaria Laboratorio_B -2.900 5.150 -37.000
+luminaria Laboratorio_B -8.100 5.150 -41.000
+luminaria Laboratorio_B -5.500 5.150 -41.000
+luminaria Laboratorio_B -2.900 5.150 -41.000
+luminaria Sala_Profesores_2 -5.500 5.150 -45.500
+luminaria Soporte -5.500 5.150 -51.000
+luminaria Info_1 2.900 5.150 -2.000
+luminaria Info_1 5.500 5.150 -2.000
+luminaria Info_1 8.100 5.150 -2.000
+luminaria Info_1 2.900 5.150 -6.000
+luminaria Info_1 5.500 5.150 -6.000
+luminaria Info_1 8.100 5.150 -6.000
+luminaria Info_1 2.900 5.150 -10.000
+luminaria Info_1 5.500 5.150 -10.000
+luminaria Info_1 8.100 5.150 -10.000
+luminaria Info_2 2.900 5.150 -14.000
+luminaria Info_2 5.500 5.150 -14.000
+luminaria Info_2 8.100 5.150 -14.000
+luminaria Info_2 2.900 5.150 -18.000
+luminaria Info_2 5.500 5.150 -18.000
+luminaria Info_2 8.100 5.150 -18.000
+luminaria Info_2 2.900 5.150 -22.000
+luminaria Info_2 5.500 5.150 -22.000
+luminaria Info_2 8.100 5.150 -22.000
+luminaria Info_3 2.900 5.150 -26.000
+luminaria Info_3 5.500 5.150 -26.000
+luminaria Info_3 8.100 5.150 -26.000
+luminaria Info_3 2.900 5.150 -30.000
+luminaria Info_3 5.500 5.150 -30.000
+luminaria Info_3 8.100 5.150 -30.000
+luminaria Info_3 2.900 5.150 -34.000
+luminaria Info_3 5.500 5.150 -34.000
+luminaria Info_3 8.100 5.150 -34.000
+luminaria Laboratorio_C 2.900 5.150 -38.000
+luminaria Laboratorio_C 5.500 5.150 -38.000
+luminaria Laboratorio_C 8.100 5.150 -38.000
+luminaria Laboratorio_C 2.900 5.150 -42.000
+luminaria Laboratorio_C 5.500 5.150 -42.000
+luminaria Laboratorio_C 8.100 5.150 -42.000
+luminaria Laboratorio_C 2.900 5.150 -46.000
+luminaria Laboratorio_C 5.500 5.150 -46.000
+luminaria Laboratorio_C 8.100 5.150 -46.000
+luminaria Coordinacion 5.500 5.150 -51.000
+luminaria Secretaria -5.500 5.150 -24.500
+luminaria Archivo -8.500 5.150 -24.500
+luminaria Deposito -2.500 5.150 -24.500
+luminaria Bano -2.500 5.150 -19.250
+luminaria Sala_Profesor_A -7.250 5.150 -21.500
+luminaria Sala_Profesor_B -7.250 5.150 -18.500
+luminaria Sala_Reuniones -5.500 5.150 -14.500
+luminaria Pasillo_Admin -4.250 5.150 -20.000
+luminaria Entrada_Admin -2.500 5.150 -22.250
+luminaria Pasillo 0.000 5.150 -2.000
+luminaria Pasillo 0.000 5.150 -6.000
+luminaria Pasillo 0.000 5.150 -10.000
+luminaria Pasillo 0.000 5.150 -14.000
+luminaria Pasillo 0.000 5.150 -17.500
+luminaria Pasillo 0.000 5.150 -19.500
+luminaria Pasillo 0.000 5.150 -22.000
+luminaria Pasillo 0.000 5.150 -25.000
+luminaria Pasillo 0.000 5.150 -27.000
+luminaria Pasillo 0.000 5.150 -29.500
+luminaria Pasillo 0.000 5.150 -31.500
+luminaria Pasillo 0.000 5.150 -33.500
+luminaria Pasillo 0.000 5.150 -35.500
+luminaria Pasillo 0.000 5.150 -37.500
+luminaria Pasillo 0.000 5.150 -39.500
+luminaria Pasillo 0.000 5.150 -41.500
+luminaria Pasillo 0.000 5.150 -43.500
+luminaria Pasillo 0.000 5.150 -46.000
+luminaria Pasillo 0.000 5.150 -49.500
+luminaria Pasillo 0.000 5.150 -52.500

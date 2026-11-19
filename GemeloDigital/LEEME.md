@@ -38,6 +38,21 @@ El colegio (`recursos/edificio/`, 77 MB) no se sube al repositorio; se reemplaza
 | `herramientas/` | scripts de Blender y Python |
 | `docs/` | enunciado e informes |
 
+## Pabellón (modelo propio)
+Se genera con Blender 5.3 desde `referencias/medidas.json`:
+```
+blender --background --factory-startup --python herramientas/generar_pabellon.py -- referencias/medidas.json GemeloDigital/recursos/pabellon --render docs/img
+```
+Salida: `recursos/pabellon/pabellon.glb` (geometría y materiales por nombre) y `pabellon_datos.txt`
+(ambientes, puertas, salidas y luminarias en coordenadas del motor). `docs/img/` guarda vistas de control.
+
+Medidas tomadas: altura de piso a techo 5 a 5.5 m (se usa 5.25 m); distribución de ambientes según la
+descripción del grupo (`referencias/medidas.txt`).
+Medidas estimadas de las fotos (`referencias/pabellon/`): pasillo de 3 m de ancho y 54 m de largo; ambientes de 8 m de fondo;
+aulas y laboratorios de 12 m; puerta de doble hoja 1.5 × 2.4 m con sobreluz de 1 m; ventanas exteriores
+de 2.4 × 2.6 m con alféizar a 1.2 m; ventanas altas al pasillo de 3.5 a 4.5 m; zócalo de 1.2 m; vigas de 0.5 m
+cada 4 m; tarima de 0.2 m. La salida posterior es un supuesto hasta confirmarla.
+
 ## Controles
 Tecla `H` dentro del programa.
 

@@ -1,0 +1,732 @@
+# Pabellon de Informatica generado desde referencias/medidas.json
+# blender --background --factory-startup --python herramientas/generar_pabellon.py -- referencias/medidas.json GemeloDigital/recursos/pabellon [--render docs/img]
+#
+# Ejes en Blender: X a lo ancho, Y a lo largo del pasillo (Y=0 en la entrada), Z arriba.
+# El exportador glTF pasa a Y arriba: (x, y, z) -> (x, z, -y).
+
+import bpy
+import bmesh
+import json
+import math
+import os
+import sys
+
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+RUTA_MEDIDAS = args[0] if len(args) > 0 else "referencias/medidas.json"
+SALIDA = args[1] if len(args) > 1 else "GemeloDigital/recursos/pabellon"
+CARPETA_RENDER = args[args.index("--render") + 1] if "--render" in args else None
+
+M = json.load(open(RUTA_MEDIDAS, encoding="utf-8"))
+G = M["general"]
+H = G["altura_techo"]
+T = G["grosor_muro"]
+ZOC = G["alto_zocalo"]
+A = M["pasillo"]["ancho"]
+L = M["pasillo"]["largo"]
+F = M["fondo_ambientes"]
+PUERTA = M["puerta"]
+PSIMPLE = M["puerta_simple"]
+VENT = M["ventana"]
+VALTA = M["ventana_alta"]
+TAR = M["tarima"]
+CON_PUERTA_DOBLE = ("aula", "laboratorio")
+
+datos = []          # lineas para el motor (coordenadas del motor: x, y arriba, z = -Y)
+luminarias = []
+
+
+def motor(x, y):
+    return x, -y
+
+
+# ---------------- materiales ----------------
+COLORES = {
+    "Piso": ((0.62, 0.61, 0.58, 1), 0.35),
+    "Vereda": ((0.55, 0.55, 0.53, 1), 0.9),
+    "Pared": ((0.86, 0.83, 0.72, 1), 0.8),
+    "Zocalo": ((0.70, 0.64, 0.50, 1), 0.6),
+    "Techo": ((0.90, 0.90, 0.88, 1), 0.9),
+    "Viga": ((0.64, 0.66, 0.68, 1), 0.9),
+    "Columna": ((0.82, 0.82, 0.80, 1), 0.8),
+    "Puerta": ((0.40, 0.13, 0.06, 1), 0.5),
+    "Marco": ((0.55, 0.56, 0.58, 1), 0.4),
+    "Vidrio": ((0.75, 0.85, 0.90, 0.25), 0.05),
+    "Pizarra": ((0.95, 0.95, 0.95, 1), 0.2),
+    "Ecran": ((0.97, 0.97, 0.96, 1), 0.9),
+    "Madera": ((0.42, 0.18, 0.09, 1), 0.6),
+    "Carpeta": ((0.88, 0.85, 0.78, 1), 0.5),
+    "Metal": ((0.10, 0.10, 0.11, 1), 0.4),
+    "Monitor": ((0.03, 0.03, 0.035, 1), 0.3),
+    "Mesa": ((0.80, 0.80, 0.80, 1), 0.6),
+    "Tarima": ((0.56, 0.56, 0.54, 1), 0.5),
+    "Luminaria": ((0.95, 0.95, 0.90, 1), 0.5),
+    "Sanitario": ((0.95, 0.95, 0.97, 1), 0.2),
+    "Tabique": ((0.60, 0.62, 0.60, 1), 0.5),
+    "Texto": ((0.05, 0.05, 0.05, 1), 1.0),
+}
+
+
+def material(nombre):
+    if nombre in bpy.data.materials:
+        return bpy.data.materials[nombre]
+    color, rug = COLORES[nombre]
+    m = bpy.data.materials.new(nombre)
+    m.diffuse_color = color
+    m.roughness = rug
+    if m.node_tree is None:
+        m.use_nodes = True
+    bsdf = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+    if bsdf is None:
+        bsdf = m.node_tree.nodes.new("ShaderNodeBsdfPrincipled")
+        salida = next(n for n in m.node_tree.nodes if n.type == 'OUTPUT_MATERIAL')
+        m.node_tree.links.new(bsdf.outputs[0], salida.inputs[0])
+    bsdf.inputs["Base Color"].default_value = color
+    bsdf.inputs["Roughness"].default_value = rug
+    if color[3] < 1:
+        bsdf.inputs["Alpha"].default_value = color[3]
+        if hasattr(m, "surface_render_method"):
+            m.surface_render_method = 'BLENDED'
+    if nombre == "Luminaria":
+        bsdf.inputs["Emission Color"].default_value = color
+        bsdf.inputs["Emission Strength"].default_value = 2.0
+    return m
+
+
+# ---------------- mallas ----------------
+def caja(bm, x0, y0, z0, x1, y1, z1, mat=0):
+    x0, x1 = min(x0, x1), max(x0, x1)
+    y0, y1 = min(y0, y1), max(y0, y1)
+    v = [bm.verts.new((x, y, z)) for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)]
+    for c in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
+        bm.faces.new([v[i] for i in c]).material_index = mat
+
+
+def uv_caja(bm):
+    # proyeccion por el eje dominante de la normal, 1 unidad UV = 1 m
+    capa = bm.loops.layers.uv.verify()
+    bm.normal_update()
+    for f in bm.faces:
+        ax = max(range(3), key=lambda i: abs(f.normal[i]))
+        u, v = ((1, 2), (0, 2), (0, 1))[ax]
+        for l in f.loops:
+            l[capa].uv = (l.vert.co[u], l.vert.co[v])
+
+
+def malla(nombre, bm, mats):
+    uv_caja(bm)
+    me = bpy.data.meshes.new(nombre)
+    bm.to_mesh(me)
+    bm.free()
+    for m in mats:
+        me.materials.append(material(m))
+    return me
+
+
+def objeto(nombre, me, pos=(0, 0, 0), rot=0.0):
+    ob = bpy.data.objects.new(nombre, me)
+    ob.location = pos
+    ob.rotation_euler[2] = rot
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def bloque(nombre, x0, y0, z0, x1, y1, z1, mat):
+    bm = bmesh.new()
+    caja(bm, x0, y0, z0, x1, y1, z1)
+    return objeto(nombre, malla(nombre, bm, [mat]))
+
+
+def restar(ob, cortador):
+    md = ob.modifiers.new("vanos", 'BOOLEAN')
+    md.operation = 'DIFFERENCE'
+    md.object = cortador
+    try:
+        md.solver = 'EXACT'
+    except TypeError:
+        pass
+    dg = bpy.context.evaluated_depsgraph_get()
+    dg.update()
+    nueva = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    mats = list(ob.data.materials)
+    vieja = ob.data
+    ob.modifiers.remove(md)
+    ob.data = nueva
+    bpy.data.meshes.remove(vieja)
+    nueva.name = ob.name
+    if len(nueva.materials) == 0:
+        for m in mats:
+            nueva.materials.append(m)
+    me_c = cortador.data
+    bpy.data.objects.remove(cortador)
+    bpy.data.meshes.remove(me_c)
+    bm = bmesh.new()
+    bm.from_mesh(nueva)
+    uv_caja(bm)
+    bm.to_mesh(nueva)
+    bm.free()
+
+
+# ---------------- muros con vanos ----------------
+def solido_muro(bm, x0, y0, x1, y1):
+    # un solo solido con dos franjas: zocalo (material 0) y pared (material 1)
+    anillos = []
+    for z in (0.0, ZOC, H):
+        anillos.append([bm.verts.new((x0, y0, z)), bm.verts.new((x1, y0, z)),
+                        bm.verts.new((x1, y1, z)), bm.verts.new((x0, y1, z))])
+    bm.faces.new(list(reversed(anillos[0]))).material_index = 0
+    bm.faces.new(anillos[2]).material_index = 1
+    for k in range(2):
+        a, b = anillos[k], anillos[k + 1]
+        for i in range(4):
+            j = (i + 1) % 4
+            bm.faces.new([a[i], a[j], b[j], b[i]]).material_index = k
+
+
+def muro(nombre, x0, y0, x1, y1, vanos=()):
+    """Muro recto de (x0,y0) a (x1,y1). vanos: (desde, hasta, z0, z1) medidos desde el extremo menor."""
+    horizontal = abs(y1 - y0) < 1e-6
+    e = T / 2
+    bm = bmesh.new()
+    if horizontal:
+        solido_muro(bm, min(x0, x1) - e, y0 - e, max(x0, x1) + e, y0 + e)
+    else:
+        solido_muro(bm, x0 - e, min(y0, y1) - e, x0 + e, max(y0, y1) + e)
+    ob = objeto(nombre, malla(nombre, bm, ["Zocalo", "Pared"]))
+    if vanos:
+        ini = min(x0, x1) if horizontal else min(y0, y1)
+        bc = bmesh.new()
+        for a, b, z0, z1 in vanos:
+            if horizontal:
+                caja(bc, ini + a, y0 - T, z0, ini + b, y0 + T, z1, 1)
+            else:
+                caja(bc, x0 - T, ini + a, z0, x0 + T, ini + b, z1, 1)
+        restar(ob, objeto(nombre + "_vanos", malla(nombre + "_vanos", bc, ["Zocalo", "Pared"])))
+    return ob
+
+
+def panel(nombre, horizontal, fijo, a, b, z0, z1, grosor, mat):
+    if horizontal:
+        return bloque(nombre, a, fijo - grosor / 2, z0, b, fijo + grosor / 2, z1, mat)
+    return bloque(nombre, fijo - grosor / 2, a, z0, fijo + grosor / 2, b, z1, mat)
+
+
+def marco(nombre, horizontal, fijo, a, b, z0, z1, divisiones=1, travesano=None):
+    # marco de aluminio: perimetro, parantes y travesano opcional
+    bm = bmesh.new()
+    g, p = 0.05, T * 0.6
+
+    def tramo(u0, u1, v0, v1):
+        if horizontal:
+            caja(bm, u0, fijo - p / 2, v0, u1, fijo + p / 2, v1)
+        else:
+            caja(bm, fijo - p / 2, u0, v0, fijo + p / 2, u1, v1)
+    tramo(a, b, z0, z0 + g)
+    tramo(a, b, z1 - g, z1)
+    for k in range(divisiones + 1):
+        u = a + (b - a) * k / divisiones
+        tramo(u - g / 2, u + g / 2, z0, z1)
+    if travesano:
+        tramo(a, b, travesano - g / 2, travesano + g / 2)
+    objeto(nombre, malla(nombre, bm, ["Marco"]))
+
+
+def ventana(nombre, horizontal, fijo, a, b, z0, z1, divisiones=2, travesano=None):
+    panel("Vidrio_" + nombre, horizontal, fijo, a, b, z0, z1, 0.012, "Vidrio")
+    marco("Marco_" + nombre, horizontal, fijo, a, b, z0, z1, divisiones, travesano)
+
+
+def hojas(nombre, horizontal, fijo, c, ancho, alto, lado, dobles):
+    """hojas de puerta abiertas 90 grados hacia 'lado' (+1/-1 sobre la normal del muro)"""
+    n = 2 if dobles else 1
+    w = ancho / n
+    g = 0.045
+    for k in range(n):
+        bisagra = c - ancho / 2 if k == 0 else c + ancho / 2
+        u0, u1 = (bisagra, bisagra + g) if k == 0 else (bisagra - g, bisagra)
+        d0 = fijo + lado * T / 2
+        d1 = d0 + lado * w
+        nom = "Puerta_%s_%d" % (nombre, k + 1)
+        if horizontal:
+            bloque(nom, u0, d0, 0.0, u1, d1, alto, "Puerta")
+        else:
+            bloque(nom, d0, u0, 0.0, d1, u1, alto, "Puerta")
+
+
+def vano_puerta(nombre, horizontal, fijo, ini, c, tipo, lado, ambiente):
+    """devuelve el vano para el muro y crea hojas y sobreluz"""
+    grande = tipo in CON_PUERTA_DOBLE
+    ancho = PUERTA["ancho"] if grande else PSIMPLE["ancho"]
+    alto = PUERTA["alto"] if grande else PSIMPLE["alto"]
+    tope = alto + (PUERTA["sobreluz"] if grande else 0.0)
+    a, b = ini + c - ancho / 2, ini + c + ancho / 2
+    hojas(nombre, horizontal, fijo, ini + c, ancho, alto, lado, grande)
+    if grande:
+        ventana("Sobreluz_" + nombre, horizontal, fijo, a, b, alto, tope, 2)
+    px, py = (ini + c, fijo) if horizontal else (fijo, ini + c)
+    mx, mz = motor(px, py)
+    datos.append("puerta %s %.3f %.3f %.2f" % (ambiente, mx, mz, ancho))
+    return (c - ancho / 2, c + ancho / 2, -0.1, tope)
+
+
+# ---------------- mobiliario (mallas compartidas) ----------------
+MALLAS = {}
+
+
+def malla_compartida(nombre, construir, mats):
+    if nombre not in MALLAS:
+        bm = bmesh.new()
+        construir(bm)
+        MALLAS[nombre] = malla(nombre, bm, mats)
+    return MALLAS[nombre]
+
+
+def m_carpeta(bm):
+    # la persona mira hacia +Y; respaldo atras (-Y), tablero adelante a la derecha
+    caja(bm, -0.21, -0.21, 0.42, 0.21, 0.21, 0.45, 0)
+    caja(bm, -0.21, -0.24, 0.48, 0.21, -0.21, 0.85, 0)
+    caja(bm, -0.05, 0.10, 0.72, 0.30, 0.48, 0.74, 0)
+    for x in (-0.19, 0.17):
+        for y in (-0.19, 0.17):
+            caja(bm, x, y, 0.0, x + 0.025, y + 0.025, 0.42, 1)
+    caja(bm, 0.20, 0.20, 0.42, 0.225, 0.225, 0.72, 1)
+
+
+def m_mesa_pc(bm):
+    caja(bm, -0.6, -0.3, 0.72, 0.6, 0.3, 0.75, 0)
+    for x in (-0.58, 0.56):
+        caja(bm, x, -0.28, 0.0, x + 0.02, 0.28, 0.72, 1)
+    caja(bm, -0.27, 0.12, 0.80, 0.27, 0.16, 1.12, 2)
+    caja(bm, -0.04, 0.14, 0.75, 0.04, 0.18, 0.80, 1)
+
+
+def m_silla(bm):
+    caja(bm, -0.22, -0.22, 0.44, 0.22, 0.22, 0.47, 0)
+    caja(bm, -0.22, -0.25, 0.50, 0.22, -0.22, 0.88, 0)
+    for x in (-0.2, 0.18):
+        for y in (-0.2, 0.18):
+            caja(bm, x, y, 0.0, x + 0.02, y + 0.02, 0.44, 0)
+
+
+def m_escritorio(bm):
+    caja(bm, -0.7, -0.35, 0.72, 0.7, 0.35, 0.75, 0)
+    for x in (-0.7, 0.67):
+        caja(bm, x, -0.35, 0.0, x + 0.03, 0.35, 0.72, 0)
+    caja(bm, -0.67, 0.30, 0.25, 0.67, 0.33, 0.72, 0)
+
+
+def m_estante(bm):
+    caja(bm, -0.45, -0.2, 0.0, 0.45, 0.2, 1.8, 0)
+
+
+def m_luminaria(bm):
+    caja(bm, -0.6, -0.15, -0.06, 0.6, 0.15, 0.0, 0)
+
+
+def m_proyector(bm):
+    caja(bm, -0.17, -0.15, -0.12, 0.17, 0.15, 0.0, 0)
+    caja(bm, -0.02, -0.02, 0.0, 0.02, 0.02, 0.9, 0)
+
+
+def m_inodoro(bm):
+    caja(bm, -0.2, -0.3, 0.0, 0.2, 0.3, 0.42, 0)
+    caja(bm, -0.2, -0.38, 0.42, 0.2, -0.22, 0.8, 0)
+
+
+def mirar(dx, dy):
+    # angulo en Z para que +Y local apunte a (dx, dy)
+    return math.atan2(-dx, dy)
+
+
+def poner(nombre, tipo, x, y, rot=0.0, z=0.0):
+    fabricas = {
+        "carpeta": (m_carpeta, ["Carpeta", "Metal"]),
+        "mesa_pc": (m_mesa_pc, ["Mesa", "Metal", "Monitor"]),
+        "silla": (m_silla, ["Metal"]),
+        "escritorio": (m_escritorio, ["Madera"]),
+        "estante": (m_estante, ["Madera"]),
+        "luminaria": (m_luminaria, ["Luminaria"]),
+        "proyector": (m_proyector, ["Metal"]),
+        "inodoro": (m_inodoro, ["Sanitario"]),
+    }
+    f, mats = fabricas[tipo]
+    return objeto(nombre, malla_compartida(tipo, f, mats), (x, y, z), rot)
+
+
+def luminaria(ambiente, nombre, x, y):
+    poner(nombre, "luminaria", x, y, 0.0, H)
+    mx, mz = motor(x, y)
+    luminarias.append("luminaria %s %.3f %.3f %.3f" % (ambiente, mx, H - 0.1, mz))
+
+
+# ---------------- ambientes ----------------
+def interior(x0, x1, y0, y1):
+    e = T / 2
+    return min(x0, x1) + e, max(x0, x1) - e, y0 + e, y1 - e
+
+
+def amoblar_aula(nom, xi0, xi1, yi0, yi1, frente):
+    adelante = 1 if frente == "fin" else -1
+    ya, yb = (yi0 + 1.0, yi1 - TAR["fondo"] - 1.0) if adelante > 0 else (yi0 + TAR["fondo"] + 1.0, yi1 - 1.0)
+    paso_par, dentro = 1.9, 0.65
+    ancho = 3 * paso_par + dentro
+    x_ini = (xi0 + xi1) / 2 - ancho / 2
+    filas = int((yb - ya) / 1.0) + 1
+    n = 0
+    for f in range(filas):
+        y = ya + f * 1.0
+        for p in range(4):
+            for k in range(2):
+                n += 1
+                poner("Carpeta_%s_%02d" % (nom, n), "carpeta", x_ini + p * paso_par + k * dentro, y, mirar(0, adelante))
+
+
+def amoblar_laboratorio(nom, xi0, xi1, yi0, yi1, frente):
+    adelante = 1 if frente == "fin" else -1
+    ya, yb = (yi0 + 0.9, yi1 - TAR["fondo"] - 0.6) if adelante > 0 else (yi0 + TAR["fondo"] + 0.6, yi1 - 0.9)
+    xm = (xi0 + xi1) / 2
+    filas = [(xi0 + 0.3, -1), (xi1 - 0.3, 1), (xm - 0.3, 1), (xm + 0.3, -1)]   # (x de la mesa, hacia donde mira)
+    n = 0
+    y = ya + 0.6
+    while y <= yb - 0.6 + 1e-6:
+        for x, d in filas:
+            n += 1
+            poner("Mesa_%s_%02d" % (nom, n), "mesa_pc", x, y, mirar(d, 0))
+            poner("Silla_%s_%02d" % (nom, n), "silla", x - d * 0.6, y, mirar(d, 0))
+        y += 1.25
+
+
+def frente_aula(nom, s, xi0, xi1, yi0, yi1, frente):
+    adelante = 1 if frente == "fin" else -1
+    if adelante > 0:
+        t0, t1, yp = yi1 - TAR["fondo"], yi1, yi1 - 0.02
+    else:
+        t0, t1, yp = yi0, yi0 + TAR["fondo"], yi0 + 0.02
+    bloque("Tarima_" + nom, xi0, t0, 0.0, xi1, t1, TAR["alto"], "Tarima")
+    xm = (xi0 + xi1) / 2
+    bloque("Pizarra_" + nom, xm - 1.8, yp, 1.0, xm + 1.8, yp - adelante * 0.03, 2.2, "Pizarra")
+    bloque("Ecran_" + nom, xm - 1.2, yp - adelante * 0.05, 2.3, xm + 1.2, yp - adelante * 0.07, 4.1, "Ecran")
+    xe_in = xi1 if s > 0 else xi0
+    poner("Escritorio_" + nom, "escritorio", xe_in - s * 1.3, (t0 + t1) / 2, mirar(0, -adelante), TAR["alto"])
+    poner("Proyector_" + nom, "proyector", xm, (t0 + t1) / 2 - adelante * 3.0, 0.0, H - 1.0)
+
+
+def amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo):
+    xm, ym = (xi0 + xi1) / 2, (yi0 + yi1) / 2
+    if tipo == "bano":
+        n = max(1, int((xi1 - xi0) / 1.0))
+        for k in range(n):
+            x = xi0 + 0.5 + k * 1.0
+            poner("Inodoro_%s_%d" % (nom, k + 1), "inodoro", x, yi1 - 0.45, mirar(0, -1))
+            bloque("Tabique_%s_%d" % (nom, k + 1), x + 0.48, yi1 - 1.5, 0.0, x + 0.52, yi1, 2.0, "Tabique")
+        return
+    if tipo == "paso":
+        return
+    if tipo == "reuniones":
+        bloque("Mesa_" + nom, xm - 1.5, ym - 0.6, 0.72, xm + 1.5, ym + 0.6, 0.75, "Madera")
+        for k in range(3):
+            for d in (-1, 1):
+                poner("Silla_%s_%d%d" % (nom, k, d + 1), "silla", xm - 1.0 + k, ym + d * 0.95, mirar(0, -d))
+        return
+    if tipo == "soporte":
+        n = 0
+        x = xi0 + 0.8
+        while x < xi1 - 0.6:
+            n += 1
+            poner("Mesa_%s_%d" % (nom, n), "mesa_pc", x, yi1 - 0.3, 0.0)
+            poner("Silla_%s_%d" % (nom, n), "silla", x, yi1 - 0.9, 0.0)
+            x += 1.4
+        return
+    largo = yi1 - yi0
+    n = 2 if (largo >= 4.5 and tipo == "oficina") else 1
+    for k in range(n):
+        y = yi0 + largo * (k + 0.5) / n
+        poner("Escritorio_%s_%d" % (nom, k + 1), "escritorio", xm, y, mirar(1, 0))
+        poner("Silla_%s_%d" % (nom, k + 1), "silla", xm - 0.7, y, mirar(1, 0))
+    poner("Estante_" + nom, "estante", xi1 - 0.25, yi0 + 0.6, mirar(-1, 0))
+
+
+def luces_ambiente(nom, xi0, xi1, yi0, yi1, bahias):
+    if (xi1 - xi0) * (yi1 - yi0) < 20 or not bahias:
+        luminaria(nom, "Luminaria_%s_1" % nom, (xi0 + xi1) / 2, (yi0 + yi1) / 2)
+        return
+    k = 0
+    for yb0, yb1 in bahias:
+        for fr in (1 / 6, 1 / 2, 5 / 6):
+            k += 1
+            luminaria(nom, "Luminaria_%s_%d" % (nom, k), xi0 + (xi1 - xi0) * fr, (yb0 + yb1) / 2)
+
+
+columnas = set()
+vigas = set()
+ys_columnas = set()
+
+
+def ambiente(R):
+    nom, tipo = R["nombre"], R["tipo"]
+    s = -1 if R["lado"] == "izq" else 1
+    xc, xe = s * A / 2, s * (A / 2 + F)
+    y0, y1 = R["desde"], R["desde"] + R["largo"]
+    nb = R.get("bahias", max(1, int(round(R["largo"] / G["vano_columnas"]))))
+    ys = [y0 + R["largo"] * k / nb for k in range(nb + 1)]
+    bahias = list(zip(ys[:-1], ys[1:]))
+    hacia_dentro = s          # la normal del muro del pasillo hacia el ambiente
+
+    # muro al pasillo: puertas y ventanas altas
+    vanos = [vano_puerta("%s_%d" % (nom, i + 1), False, xc, y0, p, tipo, hacia_dentro, nom)
+             for i, p in enumerate(R.get("puertas", []))]
+    if tipo not in ("zona", "bano"):
+        for k, (a, b) in enumerate(bahias):
+            vanos.append((a - y0 + 0.35, b - y0 - 0.35, VALTA["desde"], VALTA["hasta"]))
+            ventana("Alta_%s_%d" % (nom, k + 1), False, xc, a + 0.35, b - 0.35, VALTA["desde"], VALTA["hasta"],
+                    max(1, int(round((b - a) / 1.2))))
+    muro("Muro_Pasillo_" + nom, xc, y0, xc, y1, vanos)
+
+    # muro exterior: ventanas grandes
+    vanos = []
+    if tipo == "zona":
+        # una ventana por cada subambiente que toca el muro exterior
+        tramos = [(r["y"][0], r["y"][1]) for r in M.get("subambientes", [])
+                  if abs((min(r["x"]) if s < 0 else max(r["x"])) - xe) < 1e-6]
+        tramos = [t for t in tramos if t[0] >= y0 - 1e-6 and t[1] <= y1 + 1e-6]
+    else:
+        tramos = bahias
+    for k, (a, b) in enumerate(tramos):
+        w = min(VENT["ancho"], (b - a) - 1.0)
+        if w < 0.8:
+            continue
+        c = (a + b) / 2
+        z0, z1 = VENT["alfeizar"], VENT["alfeizar"] + VENT["alto"]
+        vanos.append((c - w / 2 - y0, c + w / 2 - y0, z0, z1))
+        ventana("Ventana_%s_%d" % (nom, k + 1), False, xe, c - w / 2, c + w / 2, z0, z1, 2, z0 + VENT["alto"] * 0.7)
+    muro("Muro_Exterior_" + nom, xe, y0, xe, y1, vanos)
+
+    # division con el ambiente anterior (los extremos los hacen los muros de fachada)
+    if y0 > 1e-6:
+        muro("Muro_Division_%s" % nom, xc, y0, xe, y0)
+
+    for y in ys:
+        columnas.add((round(xc, 3), round(y, 3)))
+        columnas.add((round(xe, 3), round(y, 3)))
+        vigas.add((s, round(y, 3)))
+        ys_columnas.add(round(y, 3))
+
+    xi0, xi1, yi0, yi1 = interior(xc, xe, y0, y1)
+    mx0, mz0 = motor(min(xc, xe), y1)
+    mx1, mz1 = motor(max(xc, xe), y0)
+    datos.append("ambiente %s %s %.3f %.3f %.3f %.3f" % (nom, tipo, mx0, mz0, mx1, mz1))
+
+    if tipo in ("aula", "laboratorio"):
+        frente_aula(nom, s, xi0, xi1, yi0, yi1, R.get("frente", "fin"))
+        if tipo == "aula":
+            amoblar_aula(nom, xi0, xi1, yi0, yi1, R.get("frente", "fin"))
+        else:
+            amoblar_laboratorio(nom, xi0, xi1, yi0, yi1, R.get("frente", "fin"))
+        luces_ambiente(nom, xi0, xi1, yi0, yi1, bahias)
+    elif tipo != "zona":
+        amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo)
+        luces_ambiente(nom, xi0, xi1, yi0, yi1, None)
+
+
+def subambiente(r):
+    nom, tipo = r["nombre"], r["tipo"]
+    x0, x1 = r["x"]
+    y0, y1 = r["y"]
+    xi0, xi1, yi0, yi1 = interior(x0, x1, y0, y1)
+    amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo)
+    luces_ambiente(nom, xi0, xi1, yi0, yi1, None)
+    mx0, mz0 = motor(min(x0, x1), y1)
+    mx1, mz1 = motor(max(x0, x1), y0)
+    datos.append("ambiente %s %s %.3f %.3f %.3f %.3f" % (nom, tipo, mx0, mz0, mx1, mz1))
+
+
+def muro_interno(i, w):
+    (x0, y0), (x1, y1) = w["de"], w["a"]
+    horizontal = abs(y1 - y0) < 1e-6
+    fijo = y0 if horizontal else x0
+    ini = min(x0, x1) if horizontal else min(y0, y1)
+    vanos = [vano_puerta("Interna_%d_%d" % (i + 1, k + 1), horizontal, fijo, ini, p, "oficina", 1, "Administracion")
+             for k, p in enumerate(w.get("puertas", []))]
+    muro("Muro_Interno_%d" % (i + 1), x0, y0, x1, y1, vanos)
+
+
+def fachada(nombre, y, muro_id):
+    xa, xb = -(A / 2 + F), A / 2 + F
+    lado = -1 if muro_id == "inicio" else 1      # las puertas abren hacia afuera
+    vanos = []
+    for sal in M["salidas"]:
+        if sal["muro"] != muro_id:
+            continue
+        c = sal["x"] - xa
+        w, h = sal["ancho"], sal["alto"]
+        vanos.append((c - w / 2, c + w / 2, -0.1, h + PUERTA["sobreluz"]))
+        hojas("Salida_" + sal["nombre"], True, y, sal["x"], w, h, lado, True)
+        ventana("Sobreluz_Salida_" + sal["nombre"], True, y, sal["x"] - w / 2, sal["x"] + w / 2, h, h + PUERTA["sobreluz"], 2)
+        # mampara de vidrio a los lados de la puerta, dentro del ancho del pasillo
+        for d in (-1, 1):
+            a = sal["x"] + d * w / 2
+            b = d * (A / 2 - 0.25)
+            if abs(b - a) > 0.4:
+                u0, u1 = min(a, b), max(a, b)
+                vanos.append((u0 - xa, u1 - xa, 0.3, h + PUERTA["sobreluz"]))
+                ventana("Mampara_%s_%d" % (sal["nombre"], d + 2), True, y, u0, u1, 0.3, h + PUERTA["sobreluz"], 1, h)
+        afuera = y + lado * 2.0
+        mx, mz = motor(sal["x"], afuera)
+        datos.append("salida %s %.3f %.3f %.2f" % (sal["nombre"], mx, mz, w))
+    muro(nombre, xa, y, xb, y, vanos)
+
+
+def estructura():
+    xa, xb = -(A / 2 + F) - T, A / 2 + F + T
+    bloque("Piso", xa, -T, -0.1, xb, L + T, 0.0, "Piso")
+    bloque("Vereda_Inicio", xa, -6.0, -0.1, xb, -T, 0.0, "Vereda")
+    bloque("Vereda_Fin", xa, L + T, -0.1, xb, L + 6.0, 0.0, "Vereda")
+    bloque("Techo", xa, -T, H, xb, L + T, H + G["grosor_losa"], "Techo")
+    c = G["columna"] / 2
+    for i, (x, y) in enumerate(sorted(columnas)):
+        bloque("Columna_%02d" % (i + 1), x - c, y - c, 0.0, x + c, y + c, H, "Columna")
+    v = G["ancho_viga"] / 2
+    zv = H - G["alto_viga"]
+    for i, (s, y) in enumerate(sorted(vigas)):
+        x0, x1 = s * A / 2, s * (A / 2 + F)
+        bloque("Viga_%02d" % (i + 1), x0, y - v, zv, x1, y + v, H, "Viga")
+    for i, y in enumerate(sorted(ys_columnas)):
+        bloque("Viga_Pasillo_%02d" % (i + 1), -A / 2, y - v, zv, A / 2, y + v, H, "Viga")
+    # luminarias del pasillo en el centro de cada tramo entre vigas
+    ys = sorted(ys_columnas)
+    for i in range(len(ys) - 1):
+        luminaria("Pasillo", "Luminaria_Pasillo_%02d" % (i + 1), 0.0, (ys[i] + ys[i + 1]) / 2)
+
+
+# ---------------- render de comprobacion ----------------
+def camara(nombre, pos, rot, orto=None, lente=18):
+    cd = bpy.data.cameras.new(nombre)
+    if orto:
+        cd.type = 'ORTHO'
+        cd.ortho_scale = orto
+    else:
+        cd.lens = lente
+    cd.clip_end = 300
+    ob = bpy.data.objects.new(nombre, cd)
+    ob.location = pos
+    ob.rotation_euler = rot
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def rotulo(texto, x, y, tam):
+    cu = bpy.data.curves.new("Rotulo_" + texto, 'FONT')
+    cu.body = texto.replace("_", " ")
+    cu.size = tam
+    cu.align_x = 'CENTER'
+    cu.align_y = 'CENTER'
+    ob = bpy.data.objects.new("Rotulo_" + texto, cu)
+    ob.location = (x, y, H + 1.0)
+    ob.rotation_euler[2] = math.pi / 2
+    ob.data.materials.append(material("Texto"))
+    bpy.context.scene.collection.objects.link(ob)
+
+
+def renders(carpeta):
+    carpeta = os.path.abspath(carpeta)
+    os.makedirs(carpeta, exist_ok=True)
+    sc = bpy.context.scene
+    sc.render.engine = 'BLENDER_WORKBENCH'
+    sc.display.shading.light = 'STUDIO'
+    sc.display.shading.color_type = 'MATERIAL'
+    sc.display.shading.show_shadows = True
+    sc.render.image_settings.file_format = 'JPEG'
+    sc.render.image_settings.quality = 88
+
+    def ocultar_techo(ocultar):
+        for ob in sc.objects:
+            if ob.name.startswith(("Techo", "Viga", "Luminaria", "Proyector")):
+                ob.hide_render = ocultar
+
+    for R in M["ambientes"]:
+        if R["tipo"] == "zona":
+            continue
+        s = -1 if R["lado"] == "izq" else 1
+        rotulo(R["nombre"], s * (A / 2 + F / 2), R["desde"] + R["largo"] / 2, 0.75)
+    for r in M.get("subambientes", []):
+        if r["tipo"] != "paso":
+            rotulo(r["nombre"], sum(r["x"]) / 2, sum(r["y"]) / 2, 0.35)
+    for sal in M["salidas"]:
+        y = -2.5 if sal["muro"] == "inicio" else L + 2.5
+        rotulo("SALIDA " + sal["nombre"], sal["x"], y, 0.7)
+
+    ocultar_techo(True)
+    sc.render.resolution_x, sc.render.resolution_y = 2600, 1100
+    sc.camera = camara("Cam_Planta", (0, L / 2, 40), (0, 0, math.pi / 2), orto=L + 14)
+    sc.render.filepath = os.path.join(carpeta, "pabellon_planta.jpg")
+    bpy.ops.render.render(write_still=True)
+
+    for ob in sc.objects:
+        if ob.name.startswith("Rotulo_"):
+            ob.hide_render = True
+    ocultar_techo(False)
+    sc.render.resolution_x, sc.render.resolution_y = 1600, 900
+    sc.camera = camara("Cam_Pasillo", (0.6, -1.0, 1.6), (math.radians(88), 0, 0), lente=16)
+    sc.render.filepath = os.path.join(carpeta, "pabellon_pasillo.jpg")
+    bpy.ops.render.render(write_still=True)
+
+    aula = next((R for R in M["ambientes"] if R["tipo"] == "aula"), None)
+    if aula:
+        s = -1 if aula["lado"] == "izq" else 1
+        y = aula["desde"] + 0.6 if aula.get("frente", "fin") == "fin" else aula["desde"] + aula["largo"] - 0.6
+        giro = 0 if aula.get("frente", "fin") == "fin" else math.pi
+        sc.camera = camara("Cam_Aula", (s * (A / 2 + F / 2), y, 1.7), (math.radians(85), 0, giro), lente=14)
+        sc.render.filepath = os.path.join(carpeta, "pabellon_aula.jpg")
+        bpy.ops.render.render(write_still=True)
+
+    lab = next((R for R in M["ambientes"] if R["tipo"] == "laboratorio"), None)
+    if lab:
+        s = -1 if lab["lado"] == "izq" else 1
+        y = lab["desde"] + 0.6 if lab.get("frente", "fin") == "fin" else lab["desde"] + lab["largo"] - 0.6
+        giro = 0 if lab.get("frente", "fin") == "fin" else math.pi
+        sc.camera = camara("Cam_Lab", (s * (A / 2 + F / 2), y, 1.7), (math.radians(85), 0, giro), lente=14)
+        sc.render.filepath = os.path.join(carpeta, "pabellon_laboratorio.jpg")
+        bpy.ops.render.render(write_still=True)
+
+
+# ---------------- principal ----------------
+def main():
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob)
+    for me in list(bpy.data.meshes):
+        bpy.data.meshes.remove(me)
+
+    for R in M["ambientes"]:
+        ambiente(R)
+    for r in M.get("subambientes", []):
+        subambiente(r)
+    for i, w in enumerate(M.get("muros_internos", [])):
+        muro_interno(i, w)
+    fachada("Muro_Fachada_Inicio", 0.0, "inicio")
+    fachada("Muro_Fachada_Fin", L, "fin")
+    estructura()
+
+    mx0, mz0 = motor(-A / 2, L)
+    mx1, mz1 = motor(A / 2, 0)
+    datos.insert(0, "pasillo %.3f %.3f %.3f %.3f" % (mx0, mz0, mx1, mz1))
+    datos.insert(0, "techo %.3f" % H)
+
+    os.makedirs(SALIDA, exist_ok=True)
+    ruta = os.path.join(SALIDA, "pabellon.glb")
+    try:
+        bpy.ops.export_scene.gltf(filepath=ruta, export_format='GLB', export_yup=True, export_apply=True,
+                                  export_cameras=False, export_lights=False)
+    except TypeError:
+        bpy.ops.export_scene.gltf(filepath=ruta, export_format='GLB')
+    with open(os.path.join(SALIDA, "pabellon_datos.txt"), "w", encoding="utf-8") as f:
+        f.write("# generado por herramientas/generar_pabellon.py (coordenadas del motor, metros)\n")
+        f.write("\n".join(datos + luminarias) + "\n")
+
+    tris = sum(sum(len(p.vertices) - 2 for p in ob.data.polygons) for ob in bpy.data.objects if ob.type == 'MESH')
+    print("PABELLON: %d objetos, %d triangulos, %d luminarias -> %s" %
+          (len(bpy.data.objects), tris, len(luminarias), ruta))
+
+    if CARPETA_RENDER:
+        renders(CARPETA_RENDER)
+
+
+main()
