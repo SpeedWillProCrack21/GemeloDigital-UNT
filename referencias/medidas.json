@@ -13,8 +13,8 @@
     "baldosa": 0.4
   },
 
-  "_pasillo": "foto_11: en el fondo el pasillo es 1.6 veces mas ancho que alto (unos 6.5 m); foto_03: mas de 4.5 m a la altura de la cabina. Se usa 5.5 m",
-  "pasillo": { "ancho": 5.5, "largo": 56.0 },
+  "_pasillo": "foto_11: en el fondo el pasillo es 1.6 veces mas ancho que alto (unos 6.5 m); foto_03: mas de 4.5 m a la altura de la cabina. Se usa 6.0 m",
+  "pasillo": { "ancho": 6.0, "largo": 56.0 },
   "_fondo": "foto_15: 4 pares de carpetas con sus pasillos piden unos 9 m",
   "fondo_ambientes": 9.0,
 
