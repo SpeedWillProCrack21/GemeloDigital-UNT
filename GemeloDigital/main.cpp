@@ -1,0 +1,408 @@
+#include <glad/gl.h>
+#include <GLFW/glfw3.h>
+#include "Shader.h"
+#include "Camara.h"
+#include "Escena.h"
+#include "Sombras.h"
+#include "Simulacion.h"
+#include "Selector.h"
+#include "Gizmo.h"
+#include "InspectorVertices.h"
+
+int ancho = 1280, alto = 720;
+const int NUM_AGENTES = 25;
+
+Escena escena;
+Simulacion sim(escena);
+ModeloAnimado personaje;
+Sombras sombras;
+Particulas particulas;
+Lineas lineas;
+
+vector<Camara*> camaras;
+int camActual = 0;
+CamaraSeguimiento* camSeg;
+CamaraInspeccion* camIns;
+
+InspectorVertices inspector;
+Selector selector;
+Gizmo gizmo;
+Objeto* objSel = NULL;
+glm::vec3 ultimoPunto(-20, 0, 8.3f);
+glm::vec3 golpeRayo;
+
+bool verGrilla = false, verRutas = true, verNormales = false, verFrustum = false, verEstados = true, verSombras = true;
+bool arrastrando = false;
+double ratonX = 0, ratonY = 0;
+
+void ayuda() {
+    cout << "\n------------------------------ CONTROLES ------------------------------" << endl;
+    cout << " Camaras: 1 libre, 2 orbital, 3 cenital, 4 seguimiento, 5 inspeccion" << endl;
+    cout << " P perspectiva/orto | clic der + arrastrar: girar | WASD QE | rueda" << endl;
+    cout << " Clic izq: seleccionar (ray casting) | Shift+clic: mover agente ahi" << endl;
+    cout << " F1 incendio en el ultimo punto | F2 sismo | F3 evacuacion" << endl;
+    cout << " F4 terminar emergencia | F5 reiniciar | F6 exportar metricas" << endl;
+    cout << " B barrera en el ultimo punto | C comparar rutas | M estado | ESPACIO pausa" << endl;
+    cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
+    cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
+    cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras" << endl;
+    cout << "----------------------------------------------------------------------" << endl;
+}
+
+// se mira sin techo cuando la camara esta por encima de el
+bool sinTecho() { return camaras[camActual]->getPosicion().y > escena.ALTURA_TECHO + 0.3f; }
+
+void actualizarTitulo(GLFWwindow* w, float fps) {
+    Camara* c = camaras[camActual];
+    char buf[256];
+    snprintf(buf, sizeof(buf), "Gemelo Digital | %s %s | %s t=%.1fs | evacuados %d/%d | atrapados %d | %.0f fps%s",
+             c->nombre.c_str(), c->ortografica ? "[orto]" : "[persp]",
+             sim.escenario ? sim.escenario->nombre.c_str() : "Normal", sim.tEscenario,
+             sim.contar(EVACUADO), (int)sim.agentes.size(), sim.contar(ATRAPADO), fps, sim.pausa ? " | PAUSA" : "");
+    glfwSetWindowTitle(w, buf);
+}
+
+void seleccionarObjeto(Objeto* o) {
+    objSel = o;
+    glm::vec3 mn, mx;
+    o->cajaMundo(mn, mx);
+    camIns->enfocar((mn + mx) * 0.5f, min(glm::length(mx - mn) * 0.5f, 6.0f));
+}
+
+void clicIzquierdo(GLFWwindow* w, double x, double y) {
+    Camara* cam = camaras[camActual];
+    Rayo r = selector.desdeClic(x, y, ancho, alto, cam->getVista(), cam->getProyeccion((float)ancho / alto), true);
+    float corte = sinTecho() ? escena.ALTURA_TECHO : 1e9f;
+
+    float tMin = 1e9f;
+    int tri = -1, tipo = -1, cual = -1, probados = 0;
+    for (size_t i = 0; i < escena.objetos.size(); i++) {
+        Objeto* o = escena.objetos[i];
+        glm::vec3 mn, mx;
+        o->cajaMundo(mn, mx);
+        if (!selector.caja(r, mn, mx, tMin)) continue;
+        probados++;
+        if (selector.probarMalla(r, o->getModelo(), o->malla, tMin, tri, corte)) { tipo = 0; cual = i; }
+    }
+    for (size_t i = 0; i < sim.agentes.size(); i++) {
+        if (sim.agentes[i]->estado == EVACUADO) continue;
+        if (selector.probarMalla(r, sim.agentes[i]->getCaja(), escena.getCubo(), tMin, tri)) { tipo = 1; cual = i; }
+    }
+    cout << "cajas envolventes: " << probados << " de " << escena.objetos.size() << " objetos pasan a prueba de triangulos" << endl;
+
+    if (tipo < 0) {
+        cout << "El rayo no toca nada" << endl;
+        golpeRayo = r.origen + r.dir * 50.0f;
+        return;
+    }
+    glm::vec3 p = r.origen + r.dir * tMin;
+    golpeRayo = p;
+    ultimoPunto = glm::vec3(p.x, 0, p.z);
+    cout << "t = " << tMin << "  punto = (" << p.x << ", " << p.y << ", " << p.z << ")  triangulo " << tri << endl;
+
+    bool shift = glfwGetKey(w, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS;
+    if (shift && sim.seleccionado) {
+        sim.moverAgente(sim.seleccionado, ultimoPunto);
+        return;
+    }
+
+    if (tipo == 1) {
+        Agente* a = sim.agentes[cual];
+        sim.seleccionado = a;
+        camSeg->seguir(&a->pos, &a->rumbo);
+        cout << "Agente: " << a->nombre << " | estado " << a->nombreEstado() << " | recorrido " << a->distancia << " m" << endl;
+    } else {
+        seleccionarObjeto(escena.objetos[cual]);
+        cout << "Objeto: " << objSel->nombre << " (#" << cual << ", material " << objSel->material->nombre << ")" << endl;
+    }
+}
+
+void alCambiarTamanio(GLFWwindow* w, int an, int al) {
+    if (al == 0) return;
+    ancho = an;
+    alto = al;
+    glViewport(0, 0, an, al);
+}
+
+void aplicarGizmo(float signo) {
+    if (!objSel) { cout << "Selecciona un objeto con clic" << endl; return; }
+    gizmo.aplicar(objSel, signo);
+    if (objSel->obstaculo) sim.reconstruirMapa();   // el obstaculo cambio: rutas nuevas
+}
+
+void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
+    if (accion != GLFW_PRESS && accion != GLFW_REPEAT) return;
+    bool soloPress = accion == GLFW_PRESS;
+
+    switch (tecla) {
+        case GLFW_KEY_ESCAPE: glfwSetWindowShouldClose(w, true); break;
+        case GLFW_KEY_1: case GLFW_KEY_2: case GLFW_KEY_3: case GLFW_KEY_4: case GLFW_KEY_5:
+            camActual = tecla - GLFW_KEY_1;
+            break;
+        case GLFW_KEY_P: if (soloPress) camaras[camActual]->ortografica = !camaras[camActual]->ortografica; break;
+        case GLFW_KEY_L: if (soloPress) escena.alternarApagon(); break;
+        case GLFW_KEY_H: ayuda(); break;
+        case GLFW_KEY_SPACE: if (soloPress) sim.pausa = !sim.pausa; break;
+
+        case GLFW_KEY_TAB: {
+            int i = 0;
+            for (size_t k = 0; k < escena.objetos.size(); k++) if (escena.objetos[k] == objSel) i = k;
+            seleccionarObjeto(escena.objetos[(i + 1) % escena.objetos.size()]);
+            cout << "Objeto: " << objSel->nombre << endl;
+            break;
+        }
+        case GLFW_KEY_I:
+            if (objSel) inspector.inspeccionar(objSel, objSel->malla->cajaMax, camaras[camActual], ancho, alto);
+            else cout << "Selecciona un objeto primero" << endl;
+            break;
+
+        case GLFW_KEY_F1: particulas.limpiar(); sim.iniciarEscenario(sim.crearIncendio(ultimoPunto)); break;
+        case GLFW_KEY_F2: particulas.limpiar(); sim.iniciarEscenario(sim.crearSismo((int)glfwGetTime())); break;
+        case GLFW_KEY_F3: particulas.limpiar(); sim.iniciarEscenario(sim.crearEvacuacion()); break;
+        case GLFW_KEY_F4: sim.terminarEscenario(); if (escena.apagon) escena.alternarApagon(); break;
+        case GLFW_KEY_F5: particulas.limpiar(); sim.reiniciar(NUM_AGENTES); break;
+        case GLFW_KEY_F6: sim.exportarMetricas(); break;
+        case GLFW_KEY_M: sim.resumen(); break;
+        case GLFW_KEY_C:
+            if (sim.seleccionado) sim.imprimirComparacion(sim.seleccionado);
+            else cout << "Selecciona un agente con clic" << endl;
+            break;
+        case GLFW_KEY_B:
+            seleccionarObjeto(escena.agregarBarrera(ultimoPunto));
+            sim.reconstruirMapa();
+            cout << "Barrera en (" << ultimoPunto.x << ", " << ultimoPunto.z << "), rutas recalculadas" << endl;
+            break;
+
+        case GLFW_KEY_G: gizmo.modo = TRASLADAR; cout << "Gizmo: " << gizmo.nombreModo() << endl; break;
+        case GLFW_KEY_R: gizmo.modo = ROTAR; cout << "Gizmo: " << gizmo.nombreModo() << endl; break;
+        case GLFW_KEY_T: gizmo.modo = ESCALAR; cout << "Gizmo: " << gizmo.nombreModo() << endl; break;
+        case GLFW_KEY_X: gizmo.eje = 0; break;
+        case GLFW_KEY_Y: gizmo.eje = 1; break;
+        case GLFW_KEY_Z: gizmo.eje = 2; break;
+        case GLFW_KEY_EQUAL: case GLFW_KEY_KP_ADD: aplicarGizmo(1); break;
+        case GLFW_KEY_MINUS: case GLFW_KEY_KP_SUBTRACT: aplicarGizmo(-1); break;
+
+        case GLFW_KEY_V: if (soloPress) verGrilla = !verGrilla; break;
+        case GLFW_KEY_U: if (soloPress) verRutas = !verRutas; break;
+        case GLFW_KEY_N: if (soloPress) verNormales = !verNormales; break;
+        case GLFW_KEY_F: if (soloPress) verFrustum = !verFrustum; break;
+        case GLFW_KEY_O: if (soloPress) verEstados = !verEstados; break;
+        case GLFW_KEY_J: if (soloPress) verSombras = !verSombras; break;
+    }
+}
+
+void alPresionarBoton(GLFWwindow* w, int boton, int accion, int mods) {
+    glfwGetCursorPos(w, &ratonX, &ratonY);
+    if (boton == GLFW_MOUSE_BUTTON_RIGHT) arrastrando = (accion == GLFW_PRESS);
+    if (boton == GLFW_MOUSE_BUTTON_LEFT && accion == GLFW_PRESS) clicIzquierdo(w, ratonX, ratonY);
+}
+
+void alMoverRaton(GLFWwindow* w, double x, double y) {
+    if (arrastrando) camaras[camActual]->raton(x - ratonX, y - ratonY);
+    ratonX = x;
+    ratonY = y;
+}
+
+void alGirarRueda(GLFWwindow* w, double dx, double dy) {
+    camaras[camActual]->rueda(dy);
+}
+
+// esquinas del cubo NDC llevadas a mundo con (P*V)^-1
+void dibujarFrustum(Camara* c) {
+    glm::mat4 inv = glm::inverse(c->getProyeccion((float)ancho / alto) * c->getVista());
+    glm::vec3 p[8];
+    for (int i = 0; i < 8; i++) {
+        glm::vec4 q = inv * glm::vec4((i & 1) ? 1 : -1, (i & 2) ? 1 : -1, (i & 4) ? 1 : -1, 1);
+        p[i] = glm::vec3(q) / q.w;
+    }
+    glm::vec3 cerca(1, 1, 0), lejos(1, 0.2f, 0.2f), lado(0.7f);
+    int aristas[12][2] = { {0,1},{1,3},{3,2},{2,0}, {4,5},{5,7},{7,6},{6,4}, {0,4},{1,5},{2,6},{3,7} };
+    for (int k = 0; k < 12; k++)
+        lineas.linea(p[aristas[k][0]], p[aristas[k][1]], k < 4 ? cerca : (k < 8 ? lejos : lado));
+}
+
+// misma curva de tonos y gamma que el shader, para que el fondo coincida con la niebla
+glm::vec3 aPantalla(glm::vec3 c) {
+    c = glm::clamp((c * (2.51f * c + 0.03f)) / (c * (2.43f * c + 0.59f) + 0.14f), 0.0f, 1.0f);
+    return glm::pow(c, glm::vec3(1.0f / 2.2f));
+}
+
+bool cargarPersonaje() {
+    string dir = "recursos/personaje/";
+    if (!personaje.cargar(dir + "Skeletonzombie T Avelange.fbx")) return false;
+    Clip* reposo = personaje.cargarClip(dir + "Breathing Idle.fbx", "reposo", true);
+    // de "Start Walking" solo sirve el tramo donde ya camina a ritmo parejo (dos pasos)
+    Clip* caminar = personaje.cargarClip(dir + "Start Walking.fbx", "caminar", true, 1.25f, 2.65f);
+    Clip* correr = personaje.cargarClip(dir + "Sprint.fbx", "correr", true);
+    Clip* giro = personaje.cargarClip(dir + "Left Turn.fbx", "giro", true);
+    Clip* reaccion = personaje.cargarClip(dir + "Terrified.fbx", "reaccion", true);
+    if (!reposo || !caminar || !correr || !giro || !reaccion) return false;
+    sim.ponerPersonaje(&personaje, reposo, caminar, correr, giro, reaccion);
+    return true;
+}
+
+int main() {
+    if (!glfwInit()) {
+        cout << "No se pudo iniciar GLFW" << endl;
+        return -1;
+    }
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_SAMPLES, 4);
+
+    GLFWwindow* ventana = glfwCreateWindow(ancho, alto, "Gemelo Digital - cargando...", NULL, NULL);
+    if (!ventana) {
+        cout << "No se pudo crear la ventana (se necesita OpenGL 3.3)" << endl;
+        glfwTerminate();
+        return -1;
+    }
+    glfwMakeContextCurrent(ventana);
+    if (!gladLoadGL(glfwGetProcAddress)) {
+        cout << "No se pudo cargar GLAD" << endl;
+        return -1;
+    }
+    cout << "OpenGL " << glGetString(GL_VERSION) << endl;
+    glfwSwapInterval(1);
+
+    glfwSetFramebufferSizeCallback(ventana, alCambiarTamanio);
+    glfwSetKeyCallback(ventana, alPresionarTecla);
+    glfwSetMouseButtonCallback(ventana, alPresionarBoton);
+    glfwSetCursorPosCallback(ventana, alMoverRaton);
+    glfwSetScrollCallback(ventana, alGirarRueda);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_MULTISAMPLE);
+
+    Shader shEscena, shSombra, shLineas, shParticulas;
+    if (!shEscena.cargar("shaders/escena.vert", "shaders/escena.frag")) return -1;
+    if (!shSombra.cargar("shaders/sombra.vert", "shaders/sombra.frag")) return -1;
+    if (!shLineas.cargar("shaders/lineas.vert", "shaders/lineas.frag")) return -1;
+    if (!shParticulas.cargar("shaders/particula.vert", "shaders/particula.frag")) return -1;
+
+    cout << "Cargando edificio y personaje..." << endl;
+    if (!escena.construir()) return -1;
+    if (!cargarPersonaje()) return -1;
+
+    sombras.iniciar(4096);
+    sombras.ajustar(escena.cenital->direccion, escena.limMin, glm::vec3(escena.limMax.x, escena.ALTURA_TECHO, escena.limMax.z));
+    particulas.iniciar(2.6f);
+    lineas.iniciar();
+    sim.iniciar(NUM_AGENTES);
+
+    camSeg = new CamaraSeguimiento();
+    camIns = new CamaraInspeccion();
+    camaras.push_back(new CamaraLibre(glm::vec3(-33, 1.65f, 8.3f), 90.0f));
+    camaras.push_back(new CamaraOrbital(glm::vec3(-25, 0, 14), 42));
+    camaras.push_back(new CamaraCenital(glm::vec3(-25, 0, 15)));
+    camaras.push_back(camSeg);
+    camaras.push_back(camIns);
+    sim.seleccionado = sim.agentes[0];
+    camSeg->seguir(&sim.agentes[0]->pos, &sim.agentes[0]->rumbo);
+    ayuda();
+
+    shEscena.usar();
+    shEscena.setInt("texColor", 0);
+    shEscena.setInt("texNormal", 1);
+    shEscena.setInt("texRugosidad", 2);
+    shEscena.setInt("texEmisiva", 3);
+    shEscena.setInt("texPiso", 5);
+    shEscena.setFloat("alturaHumo", 2.6f);
+    shEscena.setFloat("resalte", 0.0f);
+
+    const float PASO = 1.0f / 60.0f;
+    float acumulado = 0, tTitulo = 0;
+    int cuadros = 0;
+    double antes = glfwGetTime();
+
+    while (!glfwWindowShouldClose(ventana)) {
+        double ahora = glfwGetTime();
+        float dt = ahora - antes;
+        antes = ahora;
+        if (dt > 0.25f) dt = 0.25f;
+
+        for (Camara* c : camaras) if (c == camaras[camActual] || c == camSeg) c->teclado(ventana, dt);
+
+        // la simulacion avanza en pasos fijos, el render a lo que de la PC
+        acumulado += dt;
+        while (acumulado >= PASO) {
+            escena.actualizar(PASO);
+            sim.actualizar(PASO);
+            if (sim.escenario && !sim.pausa) sim.escenario->emitir(particulas, PASO);
+            if (!sim.pausa) particulas.actualizar(PASO);
+            acumulado -= PASO;
+        }
+        sim.actualizarAnimaciones(dt);
+
+        tTitulo += dt;
+        cuadros++;
+        if (tTitulo > 0.5f) { actualizarTitulo(ventana, cuadros / tTitulo); tTitulo = 0; cuadros = 0; }
+
+        // pasada 1: mapa de sombras desde la luz cenital
+        if (verSombras) {
+            sombras.empezar(shSombra, escena.ALTURA_TECHO);
+            escena.dibujarSombra(shSombra);
+            sim.dibujarSombra(shSombra, escena.getCubo());
+            sombras.terminar(ancho, alto);
+        }
+
+        // pasada 2: la escena desde la camara
+        Camara* cam = camaras[camActual];
+        glm::mat4 V = cam->getVista();
+        glm::mat4 P = cam->getProyeccion((float)ancho / alto);
+        bool desdeArriba = sinTecho();
+
+        float tem = sim.escenario ? sim.escenario->temblor() : 0;
+        if (tem > 0) V = glm::translate(V, glm::vec3(sin(ahora * 41) * tem, sin(ahora * 37) * tem * 0.5f, cos(ahora * 43) * tem));
+
+        float densNiebla = sim.escenario ? sim.escenario->niebla() : 0;
+        glm::vec3 cNiebla = escena.apagon ? glm::vec3(0.012f) : glm::vec3(0.16f, 0.15f, 0.14f);
+        glm::vec3 fondo = (densNiebla > 0 && !desdeArriba) ? aPantalla(cNiebla) : glm::vec3(0.07f, 0.08f, 0.11f);
+        glClearColor(fondo.r, fondo.g, fondo.b, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        shEscena.usar();
+        shEscena.setMat4("vista", V);
+        shEscena.setMat4("proyeccion", P);
+        shEscena.setVec3("posCamara", cam->getPosicion());
+        shEscena.setFloat("niebla", densNiebla);
+        shEscena.setVec3("colorNiebla", cNiebla);
+        shEscena.setFloat("corteY", desdeArriba ? escena.ALTURA_TECHO : 1e9f);
+        shEscena.setInt("conHuesos", 0);
+        sombras.enlazar(shEscena);
+        escena.enviarLuces(shEscena);
+        if (!verSombras) shEscena.setInt("luzConSombra", -1);
+
+        lineas.limpiar();
+        escena.dibujar(shEscena, desdeArriba, objSel);
+        shEscena.setFloat("corteY", 1e9f);
+        sim.dibujar(shEscena, escena.getCubo(), lineas, verGrilla, verRutas, verEstados);
+
+        if (objSel) {
+            gizmo.dibujar(lineas, objSel);
+            if (verNormales) gizmo.dibujarNormales(lineas, objSel);
+        }
+        if (verFrustum && camActual != 0) dibujarFrustum(camaras[0]);
+        if (selector.hayRayo) lineas.linea(selector.ultimoRayo.origen, golpeRayo, glm::vec3(1, 0, 1));
+
+        shLineas.usar();
+        shLineas.setMat4("vista", V);
+        shLineas.setMat4("proyeccion", P);
+        lineas.dibujar();
+
+        // las particulas van al final porque son transparentes
+        particulas.dibujar(shParticulas, V, P, cam->getPosicion(), ahora, escena.apagon ? 0.05f : 0.5f);
+
+        glfwSwapBuffers(ventana);
+        glfwPollEvents();
+    }
+
+    sim.liberar();
+    personaje.liberar();
+    escena.liberar();
+    sombras.liberar();
+    particulas.liberar();
+    lineas.liberar();
+    for (Camara* c : camaras) delete c;
+    glfwTerminate();
+    return 0;
+}

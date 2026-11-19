@@ -1,0 +1,23 @@
+# compilacion
+GemeloDigital/obj/
+*.o
+*.exe
+GemeloDigital/makefile.win
+
+# archivos del IDE
+*.layout
+*.bookmarks
+*.debug
+
+# claves (nunca subir)
+config.txt
+
+# salidas de la simulacion
+GemeloDigital/metricas_*
+GemeloDigital/registro_voz.csv
+
+# colegio provisional de Sketchfab (77 MB), se reemplaza por el pabellon
+GemeloDigital/recursos/edificio/
+
+# blender
+*.blend1

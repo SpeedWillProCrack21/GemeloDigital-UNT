@@ -1,0 +1,45 @@
+# Gemelo Digital - Computación Gráfica 2026
+
+## Compilar
+Abrir `GemeloDigital.dev` en Red Panda C++ (compilador MinGW 64 bits) y ejecutar.
+La primera compilación demora más por `ufbx.c`.
+El .exe debe correr desde la carpeta del proyecto (lee `shaders/` y `recursos/`).
+
+## Dependencias
+| Librería | Uso | Por qué |
+|---|---|---|
+| GLFW 3.4 | ventana, teclado, ratón | crear el contexto OpenGL 3.3 Core |
+| GLAD (gl 3.3 core) | carga de funciones OpenGL | en Windows las funciones >1.1 se cargan en tiempo de ejecución |
+| GLM 1.0.1 | vectores, matrices, cuaterniones | mismas convenciones que GLSL |
+| cgltf | leer archivos glTF | el edificio está en glTF; un solo .h, sin instalar nada |
+| ufbx | leer archivos FBX | personaje y animaciones de Mixamo (esqueleto, pesos, curvas) |
+| stb_image | decodificar PNG/JPG | texturas |
+
+El render, las sombras, el skinning, las partículas, la navegación y la simulación son código propio.
+
+## Recursos y licencias
+| Recurso | Autor / origen | Licencia |
+|---|---|---|
+| Edificio "3d School" | rahulbangar (Sketchfab) | CC-BY-4.0 (ver `recursos/edificio/LICENCIA.txt`) |
+| Texturas floor_tiles_06, beige_wall_001, concrete_floor_03 | Poly Haven | CC0 |
+| Personaje y animaciones | Mixamo (Adobe) | uso libre en proyectos, no redistribuir sueltos |
+
+**Provisional:** el edificio y el personaje son de internet y solo sirven para probar.
+El enunciado pide un entorno reconstruido con medidas propias y avatares de los integrantes.
+
+## Controles
+Tecla `H` dentro del programa.
+
+## Simplificaciones del modelo (académicas)
+- Navegación en grilla de 0.3 m con 8 vecinos, generada desde la geometría; A* con heurística octil y suavizado de ruta por línea de vista.
+- Velocidad de caminata 1.1 a 1.5 m/s; en emergencia se multiplica por 1.9 (1.2 si lleva a un herido). Aceleración máxima 3 m/s².
+- Congestión: la velocidad baja linealmente con la densidad (personas por m²), mínimo 20 %.
+- Incendio: círculo que crece a velocidad constante; cerca del fuego la velocidad baja al 60 % y la visibilidad cae con niebla exponencial bajo el techo.
+- Sismo: escombros en puntos de paso elegidos al azar (semilla), corte de luz y velocidad al 40 % mientras dura.
+- Colisión entre agentes como círculos de 0.25 m.
+- Un agente pasa a "atrapado" si lleva 15 s sin ruta a ninguna salida.
+- Iluminación: una luz cenital con mapa de sombras representa las luminarias del techo (el techo no proyecta sombra), más luces puntuales por ambiente.
+- Las salidas están marcadas en tres ambientes; el modelo descargado no trae puertas al exterior.
+
+## Métricas
+`F6` genera `metricas_<escenario>_<hora>_agentes.csv`, `_eventos.csv` y `_resumen.txt`.

@@ -1,0 +1,194 @@
+#ifndef AGENTE_H
+#define AGENTE_H
+
+#include "Navegacion.h"
+#include "ModeloAnimado.h"
+#include <glm/gtc/matrix_transform.hpp>
+#include <string>
+
+enum Estado { EXPLORAR, ADVERTIR, EVACUAR, AUXILIAR, ESPERAR, EVACUADO, ATRAPADO };
+
+class Agente {
+public:
+    int id;
+    string nombre;
+    glm::vec3 pos, vel, rumbo;
+    Estado estado;
+    float tEstado;
+
+    vector<glm::vec3> ruta;
+    size_t iRuta;
+    int versionRuta;
+    int salida;              // indice de la salida elegida
+
+    float velMax;            // m/s caminando
+    float prisa;             // 1 normal; en emergencia corre
+    float acelMax;           // m/s^2
+    bool girando;            // dando la vuelta en el sitio
+    Animador* anim;
+    float radio;
+    bool herido, brigadista;
+    Agente* lider;           // a quien sigue un herido
+    Agente* asistido;        // a quien va a ayudar el brigadista
+
+    bool manual;             // orden directa del usuario
+    glm::vec3 destinoManual;
+
+    // metricas
+    float distancia;
+    int colisiones;
+    float tEvacuado;
+    float tEspera;
+
+    Agente(int id, glm::vec3 p) {
+        this->id = id;
+        nombre = "Agente " + to_string(id);
+        pos = p;
+        vel = glm::vec3(0);
+        rumbo = glm::vec3(0, 0, -1);
+        estado = EXPLORAR;
+        tEstado = 0;
+        iRuta = 0;
+        versionRuta = -1;
+        salida = -1;
+        velMax = 1.3f;
+        prisa = 1.0f;
+        acelMax = 3.0f;
+        girando = false;
+        anim = NULL;
+        radio = 0.25f;
+        herido = brigadista = false;
+        lider = asistido = NULL;
+        manual = false;
+        distancia = 0;
+        colisiones = 0;
+        tEvacuado = -1;
+        tEspera = 0;
+    }
+
+    void cambiarEstado(Estado e) {
+        if (e == estado) return;
+        estado = e;
+        tEstado = 0;
+    }
+
+    const char* nombreEstado() {
+        const char* n[] = { "explorar", "advertir", "evacuar", "auxiliar", "esperar", "evacuado", "atrapado" };
+        return n[estado];
+    }
+
+    glm::vec3 colorEstado() {
+        if (herido && !lider) return glm::vec3(0.9f, 0.1f, 0.6f);
+        switch (estado) {
+            case EXPLORAR: return glm::vec3(0.2f, 0.7f, 0.3f);
+            case ADVERTIR: return glm::vec3(1.0f, 0.85f, 0.1f);
+            case EVACUAR:  return glm::vec3(0.1f, 0.5f, 1.0f);
+            case AUXILIAR: return glm::vec3(1.0f, 1.0f, 1.0f);
+            case ESPERAR:  return glm::vec3(1.0f, 0.5f, 0.0f);
+            case ATRAPADO: return glm::vec3(0.9f, 0.0f, 0.0f);
+            default:       return glm::vec3(0.4f);
+        }
+    }
+
+    void ponerRuta(const vector<glm::vec3>& r, int version) {
+        ruta = r;
+        iRuta = r.size() > 1 ? 1 : 0;
+        versionRuta = version;
+    }
+
+    // true cuando ya llego al final de la ruta
+    bool llego() {
+        if (ruta.empty()) return true;
+        while (iRuta < ruta.size() && glm::length(ruta[iRuta] - glm::vec3(pos.x, 0, pos.z)) < 0.4f)
+            iRuta++;
+        return iRuta >= ruta.size();
+    }
+
+    glm::vec3 siguientePunto() {
+        if (iRuta < ruta.size()) return ruta[iRuta];
+        return pos;
+    }
+
+    // velocidad deseada hacia el objetivo + separacion de vecinos,
+    // con la aceleracion limitada: |dv| <= acelMax * dt
+    void mover(float dt, glm::vec3 objetivo, float factorVel, vector<Agente*>& otros, Navegacion& nav) {
+        glm::vec3 hacia = objetivo - pos;
+        hacia.y = 0;
+        float d = glm::length(hacia);
+
+        // si el destino queda a la espalda, primero gira en el sitio (180 grados por segundo)
+        girando = false;
+        if (d > 0.5f && glm::length(vel) < 0.4f && glm::dot(hacia / d, rumbo) < -0.3f) {
+            float ang = atan2(rumbo.x, rumbo.z), obj = atan2(hacia.x, hacia.z);
+            float dif = atan2(sin(obj - ang), cos(obj - ang));
+            ang += (dif > 0 ? 1.0f : -1.0f) * min(fabs(dif), 3.1416f * dt);
+            rumbo = glm::vec3(sin(ang), 0, cos(ang));
+            girando = true;
+            vel = glm::vec3(0);
+            return;
+        }
+
+        glm::vec3 deseada(0);
+        if (d > 0.05f) {
+            float v = velMax * factorVel * prisa;
+            if (d < 0.6f && iRuta + 1 >= ruta.size()) v *= d / 0.6f;   // frena solo en el ultimo punto
+            deseada = hacia / d * v;
+        }
+
+        for (Agente* o : otros) {
+            if (o == this || o->estado == EVACUADO) continue;
+            glm::vec3 sep = pos - o->pos;
+            sep.y = 0;
+            float ds = glm::length(sep);
+            if (ds > 0.001f && ds < 0.9f)
+                deseada += sep / ds * (0.9f - ds) * 1.5f;
+        }
+
+        glm::vec3 dv = deseada - vel;
+        float maxDv = acelMax * dt;
+        if (glm::length(dv) > maxDv) dv = glm::normalize(dv) * maxDv;
+        vel += dv;
+
+        // si choca con pared, intenta deslizarse por un solo eje
+        glm::vec3 nueva = pos + vel * dt;
+        // si ya esta en celda bloqueada (le llego el fuego) se le deja salir
+        if (!nav.libre(nueva) && nav.libre(pos)) {
+            glm::vec3 soloX = pos + glm::vec3(vel.x * dt, 0, 0);
+            glm::vec3 soloZ = pos + glm::vec3(0, 0, vel.z * dt);
+            if (nav.libre(soloX)) { nueva = soloX; vel.z = 0; }
+            else if (nav.libre(soloZ)) { nueva = soloZ; vel.x = 0; }
+            else { nueva = pos; vel = glm::vec3(0); }
+        }
+
+        distancia += glm::length(nueva - pos);
+        pos = nueva;
+        // el cuerpo gira hacia donde camina, sin saltos
+        if (glm::length(vel) > 0.15f) {
+            glm::vec3 r = glm::mix(rumbo, glm::normalize(vel), min(1.0f, 10.0f * dt));
+            if (glm::length(r) > 0.01f) rumbo = glm::normalize(r);
+        }
+    }
+
+    bool tendido() { return herido && !lider; }
+
+    // el modelo de Mixamo mira hacia +z; escala lleva su altura a 1.75 m
+    glm::mat4 getModelo(float escala) {
+        glm::mat4 M = glm::translate(glm::mat4(1.0f), pos);
+        M = glm::rotate(M, atan2(rumbo.x, rumbo.z), glm::vec3(0, 1, 0));
+        if (tendido()) {
+            M = glm::translate(M, glm::vec3(0, 0.18f, -0.8f));
+            M = glm::rotate(M, glm::radians(-90.0f), glm::vec3(1, 0, 0));
+        }
+        return glm::scale(M, glm::vec3(escala));
+    }
+
+    // caja que envuelve al agente: se usa para seleccionarlo con el rayo
+    glm::mat4 getCaja() {
+        glm::mat4 M = glm::translate(glm::mat4(1.0f), pos + glm::vec3(0, tendido() ? 0.2f : 0.88f, 0));
+        M = glm::rotate(M, atan2(rumbo.x, rumbo.z), glm::vec3(0, 1, 0));
+        if (tendido()) return glm::scale(M, glm::vec3(0.5f, 0.4f, 1.75f));
+        return glm::scale(M, glm::vec3(0.5f, 1.75f, 0.35f));
+    }
+};
+
+#endif
