@@ -9,8 +9,7 @@ puerta Laboratorio_B -3.000 -34.900 1.20
 ambiente Laboratorio_B laboratorio -12.000 -36.000 -3.000 -20.000
 puerta Sala_Profesores_2 -3.000 -44.800 0.90
 ambiente Sala_Profesores_2 oficina -12.000 -46.000 -3.000 -36.000
-puerta Zona_Tecnica -3.000 -48.300 3.00
-ambiente Zona_Tecnica tecnica -12.000 -57.000 -3.000 -46.000
+ambiente Zona_Tecnica abierta -12.000 -57.000 -3.000 -46.000
 puerta Administracion 3.000 -5.200 0.90
 ambiente Administracion zona 3.000 -11.000 12.000 0.000
 puerta Info_1 3.000 -12.200 1.20
@@ -28,7 +27,7 @@ ambiente Bano_Profesores bano 3.000 -8.800 6.000 -6.100
 ambiente Almacen deposito 3.000 -11.000 6.000 -8.800
 ambiente Profe_1 oficina 8.000 -8.000 12.000 -4.300
 ambiente Profe_2 oficina 8.000 -11.000 12.000 -8.000
-puerta Administracion 3.750 -4.300 0.90
+puerta Administracion 7.400 -4.300 0.90
 puerta Administracion 6.000 -7.200 0.90
 puerta Administracion 6.000 -9.900 0.90
 puerta Administracion 8.000 -7.200 0.90
@@ -60,12 +59,12 @@ luminaria Laboratorio_B -10.433 5.150 -34.000
 luminaria Laboratorio_B -7.500 5.150 -34.000
 luminaria Laboratorio_B -4.567 5.150 -34.000
 luminaria Sala_Profesores_2 -7.500 5.150 -41.000
-luminaria Zona_Tecnica -10.433 5.150 -48.025
-luminaria Zona_Tecnica -7.500 5.150 -48.025
-luminaria Zona_Tecnica -4.567 5.150 -48.025
-luminaria Zona_Tecnica -10.433 5.150 -51.692
-luminaria Zona_Tecnica -7.500 5.150 -51.692
-luminaria Zona_Tecnica -4.567 5.150 -51.692
+luminaria Zona_Tecnica -10.433 5.150 -47.833
+luminaria Zona_Tecnica -7.500 5.150 -47.833
+luminaria Zona_Tecnica -4.567 5.150 -47.833
+luminaria Zona_Tecnica -10.433 5.150 -51.500
+luminaria Zona_Tecnica -7.500 5.150 -51.500
+luminaria Zona_Tecnica -4.567 5.150 -51.500
 luminaria Zona_Tecnica -10.433 5.150 -55.167
 luminaria Zona_Tecnica -7.500 5.150 -55.167
 luminaria Zona_Tecnica -4.567 5.150 -55.167
@@ -134,8 +133,8 @@ luminaria Pasillo 0.000 5.150 -40.834
 luminaria Pasillo 0.000 5.150 -43.000
 luminaria Pasillo 0.000 5.150 -45.500
 luminaria Pasillo 0.000 5.150 -47.500
-luminaria Pasillo 0.000 5.150 -49.525
-luminaria Pasillo 0.000 5.150 -51.525
+luminaria Pasillo 0.000 5.150 -49.334
+luminaria Pasillo 0.000 5.150 -51.334
 luminaria Pasillo 0.000 5.150 -53.166
 luminaria Pasillo 0.000 5.150 -55.166
 luminaria Descanso 0.000 5.150 1.700

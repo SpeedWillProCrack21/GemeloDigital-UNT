@@ -45,7 +45,7 @@
     { "nombre": "Sala_Profesores_1", "tipo": "oficina", "lado": "izq", "desde": 10, "largo": 10, "puertas": [8.8] },
     { "nombre": "Laboratorio_B", "tipo": "laboratorio", "lado": "izq", "desde": 20, "largo": 16, "frente": "fin", "puertas": [14.9] },
     { "nombre": "Sala_Profesores_2", "tipo": "oficina", "lado": "izq", "desde": 36, "largo": 10, "puertas": [8.8] },
-    { "nombre": "Zona_Tecnica", "tipo": "tecnica", "lado": "izq", "desde": 46, "largo": 11, "vano": [0.8, 3.8] },
+    { "nombre": "Zona_Tecnica", "tipo": "abierta", "lado": "izq", "desde": 46, "largo": 11 },
 
     { "nombre": "Administracion", "tipo": "zona", "lado": "der", "desde": 0, "largo": 11, "puertas": [5.2] },
     { "nombre": "Info_1", "tipo": "aula", "lado": "der", "desde": 11, "largo": 10.5, "frente": "inicio", "puertas": [1.2], "carpetas": 48 },
@@ -54,7 +54,7 @@
     { "nombre": "Laboratorio_C", "tipo": "laboratorio", "lado": "der", "desde": 45, "largo": 12, "frente": "inicio", "puertas": [1.2] }
   ],
 
-  "_zona_admin": "croquis_secretaria_escalera.png y correcciones del grupo: se entra por una sola puerta desde el pasillo; la secretaria se abre en la esquina junto al pasillo principal; el pasillo de profesores lleva al bano (un inodoro, lavamanos y espejo, unos 8 m2) y a las dos oficinas.",
+  "_zona_admin": "croquis_secretaria_escalera.png y correcciones del grupo: se entra por una sola puerta desde el pasillo; la secretaria se abre al fondo del pasillo de entrada, junto a la oficina Profe 1; el pasillo de profesores lleva al bano (un inodoro, lavamanos y espejo, unos 8 m2) y a las dos oficinas.",
   "subambientes": [
     { "nombre": "Secretaria", "tipo": "secretaria", "lado": "der", "d": [0.0, 9.0], "y": [0.0, 4.3] },
     { "nombre": "Entrada_Profesores", "tipo": "paso", "lado": "der", "d": [0.0, 5.0], "y": [4.3, 6.1] },
@@ -66,7 +66,7 @@
   ],
   "_muros_internos": "de/a = [profundidad desde el muro del pasillo, y]; puertas medidas desde 'de'",
   "muros_internos": [
-    { "lado": "der", "de": [0.0, 4.3], "a": [9.0, 4.3], "puertas": [0.75] },
+    { "lado": "der", "de": [0.0, 4.3], "a": [9.0, 4.3], "puertas": [4.4] },
     { "lado": "der", "de": [3.0, 6.1], "a": [3.0, 11.0], "puertas": [1.1, 3.8] },
     { "lado": "der", "de": [0.0, 6.1], "a": [3.0, 6.1], "puertas": [] },
     { "lado": "der", "de": [0.0, 8.8], "a": [3.0, 8.8], "puertas": [] },

@@ -568,12 +568,14 @@ def ambiente(R):
         vanos.append((a, b, -0.1, PUERTA["alto"] + 0.6))
         mx, mz = motor(xc, y0 + (a + b) / 2)
         datos.append("puerta %s %.3f %.3f %.2f" % (nom, mx, mz, b - a))
-    if tipo not in ("zona", "bano"):
+    if tipo not in ("zona", "bano", "abierta"):
         for k, (a, b) in enumerate(bahias):
             vanos.append((a - y0 + 0.35, b - y0 - 0.35, VALTA["desde"], VALTA["hasta"]))
             ventana("Alta_%s_%d" % (nom, k + 1), False, xc, a + 0.35, b - 0.35, VALTA["desde"], VALTA["hasta"],
                     max(1, int(round((b - a) / 1.2))))
-    muro("Muro_Pasillo_" + nom, xc, y0, xc, y1, vanos)
+    # un espacio abierto (fondo de cabinas) no tiene muro hacia el pasillo, solo sus columnas
+    if tipo != "abierta":
+        muro("Muro_Pasillo_" + nom, xc, y0, xc, y1, vanos)
 
     # muro exterior: ventanas grandes
     vanos = []
@@ -617,7 +619,7 @@ def ambiente(R):
         else:
             amoblar_laboratorio(nom, s, xi0, xi1, yi0, yi1, frente, [y0 + p for p in R.get("puertas", [])])
         luces_ambiente(nom, xi0, xi1, yi0, yi1, bahias)
-    elif tipo == "tecnica":
+    elif tipo == "abierta":
         luces_ambiente(nom, xi0, xi1, yi0, yi1, bahias)
     elif tipo != "zona":
         amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo)
