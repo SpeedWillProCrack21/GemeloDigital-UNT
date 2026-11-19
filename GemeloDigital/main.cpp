@@ -35,14 +35,32 @@ glm::vec3 ultimoPunto(0, 0, -20);
 glm::vec3 golpeRayo;
 
 bool verGrilla = false, verRutas = true, verNormales = false, verFrustum = false, verEstados = true, verSombras = true;
-int modoTrazado = 1;      // K: 0 sin rayos, 1 normal (2 sombras + reflejo), 2 calidad (4 sombras + reflejo)
+int modoTrazado = 1;      // K: 0 sin rayos, 1 sombras precalculadas + reflejo, 2 sombras por pixel + reflejo
 float fpsActual = 0;
+GLuint fboReflejo = 0, texReflejo = 0, rboReflejo = 0;   // reflejos a media resolucion
 bool arrastrando = false;
 bool pedirCaptura = false;
 int autoCaptura = -1;     // con --capturas: camara que toca guardar
 string escenarioAuto;     // --escenario incendio|sismo|evacuacion: experimento reproducible
 float duracionAuto = 0;   // --duracion s: exporta metricas y cierra
 double ratonX = 0, ratonY = 0;
+
+// BVH de la geometria fija y volumen de visibilidad de las luces (rayos de sombra precalculados)
+void rehacerTrazado() {
+    double t0 = glfwGetTime();
+    bvh.construir(escena.objetos);
+    vector<glm::vec3> pos;
+    vector<bool> puntual;
+    for (Luz* l : escena.luces) {
+        LuzPuntual* p = dynamic_cast<LuzPuntual*>(l);
+        pos.push_back(p ? p->posicion : glm::vec3(0));
+        puntual.push_back(p != NULL);
+    }
+    glm::vec3 mn(escena.limMin.x, -0.6f, escena.limMin.z), mx(escena.limMax.x, escena.ALTURA_TECHO + 0.7f, escena.limMax.z);
+    bvh.calcularVisibilidad(pos, puntual, mn, mx, 0.4f);
+    bvh.iluminarTriangulos(escena.luces);
+    cout << "Ray tracing precalculado en " << glfwGetTime() - t0 << " s" << endl;
+}
 
 void ayuda() {
     cout << "\n------------------------------ CONTROLES ------------------------------" << endl;
@@ -128,18 +146,41 @@ void clicIzquierdo(GLFWwindow* w, double x, double y) {
     }
 }
 
+// textura de color y buffer de profundidad a la mitad del tamano de la ventana
+void crearReflejo() {
+    if (!fboReflejo) {
+        glGenFramebuffers(1, &fboReflejo);
+        glGenTextures(1, &texReflejo);
+        glGenRenderbuffers(1, &rboReflejo);
+    }
+    int w = max(1, ancho / 2), h = max(1, alto / 2);
+    glBindTexture(GL_TEXTURE_2D, texReflejo);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindRenderbuffer(GL_RENDERBUFFER, rboReflejo);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+    glBindFramebuffer(GL_FRAMEBUFFER, fboReflejo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texReflejo, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rboReflejo);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 void alCambiarTamanio(GLFWwindow* w, int an, int al) {
     if (al == 0) return;
     ancho = an;
     alto = al;
     glViewport(0, 0, an, al);
+    crearReflejo();
 }
 
 void aplicarGizmo(float signo) {
     if (!objSel) { cout << "Selecciona un objeto con clic" << endl; return; }
     gizmo.aplicar(objSel, signo);
     if (objSel->obstaculo) sim.reconstruirMapa();   // el obstaculo cambio: rutas nuevas
-    bvh.construir(escena.objetos);                  // y los rayos tienen que verlo donde quedo
+    rehacerTrazado();                               // y los rayos tienen que verlo donde quedo
 }
 
 void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
@@ -182,7 +223,7 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
         case GLFW_KEY_B:
             seleccionarObjeto(escena.agregarBarrera(ultimoPunto));
             sim.reconstruirMapa();
-            bvh.construir(escena.objetos);
+            rehacerTrazado();
             cout << "Barrera en (" << ultimoPunto.x << ", " << ultimoPunto.z << "), rutas recalculadas" << endl;
             break;
 
@@ -204,7 +245,8 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
         case GLFW_KEY_K:
             if (soloPress) {
                 modoTrazado = (modoTrazado + 1) % 3;
-                const char* nombres[3] = { "desactivado", "normal (2 sombras + reflejo)", "calidad (4 sombras + reflejo)" };
+                const char* nombres[3] = { "desactivado", "normal (sombras precalculadas + reflejo)",
+                                           "calidad (4 rayos de sombra por pixel + reflejo)" };
                 cout << "Ray tracing " << nombres[modoTrazado] << endl;
             }
             break;
@@ -296,6 +338,7 @@ int main(int argc, char** argv) {
         else if (a == "--duracion" && i + 1 < argc) duracionAuto = atof(argv[++i]);
         else if (a == "--sin-trazado") modoTrazado = 0;
         else if (a == "--calidad") modoTrazado = 2;
+        else if (a == "--ventana" && i + 1 < argc) sscanf(argv[++i], "%dx%d", &ancho, &alto);
     }
     if (!glfwInit()) {
         cout << "No se pudo iniciar GLFW" << endl;
@@ -337,10 +380,11 @@ int main(int argc, char** argv) {
 
     cout << "Cargando pabellon y personaje..." << endl;
     if (!escena.construir()) return -1;
-    bvh.construir(escena.objetos);
+    rehacerTrazado();
     if (!cargarPersonaje()) return -1;
 
     sombras.iniciar(4096);
+    crearReflejo();
     sombras.ajustar(escena.cenital->direccion, escena.limMin, glm::vec3(escena.limMax.x, escena.ALTURA_TECHO, escena.limMax.z));
     particulas.iniciar(escena.ALTURA_TECHO);
     lineas.iniciar();
@@ -367,6 +411,9 @@ int main(int argc, char** argv) {
     shEscena.setInt("texPiso", 5);
     shEscena.setInt("bvhNodos", 6);
     shEscena.setInt("bvhTris", 7);
+    shEscena.setInt("visibilidad", 8);
+    shEscena.setInt("luzTris", 9);
+    shEscena.setInt("texReflejo", 10);
     shEscena.setFloat("alturaHumo", escena.ALTURA_TECHO);
     shEscena.setFloat("resalte", 0.0f);
 
@@ -435,6 +482,7 @@ int main(int argc, char** argv) {
 
         float tem = sim.escenario ? sim.escenario->temblor() : 0;
         if (tem > 0) V = glm::translate(V, glm::vec3(sin(ahora * 41) * tem, sin(ahora * 37) * tem * 0.5f, cos(ahora * 43) * tem));
+        escena.ponerFrustum(P * V);   // lo que queda fuera de la camara no se manda a dibujar
 
         float densNiebla = sim.escenario ? sim.escenario->niebla() : 0;
         glm::vec3 cNiebla = escena.apagon ? glm::vec3(0.012f) : glm::vec3(0.16f, 0.15f, 0.14f);
@@ -453,16 +501,48 @@ int main(int argc, char** argv) {
         sombras.enlazar(shEscena);
         bvh.enlazar();
         shEscena.setInt("trazado", modoTrazado > 0);
-        shEscena.setInt("sombrasTrazadas", modoTrazado == 2 ? 4 : 2);
+        shEscena.setInt("sombrasTrazadas", modoTrazado == 2 ? 4 : 0);
+        shEscena.setVec3("visMin", bvh.visMin);
+        shEscena.setVec3("visTam", bvh.visTam);
+        shEscena.setInt("visLuces", bvh.visLuces);
+        float emer = 0;
+        for (Luz* l : escena.luces) if (l->deEmergencia && l->encendida) emer = l->intensidad;
+        shEscena.setFloat("factorNormal", escena.apagon ? 0.0f : 1.0f);
+        shEscena.setFloat("factorEmergencia", emer);
         escena.enviarLuces(shEscena);
         if (!verSombras) shEscena.setInt("luzConSombra", -1);
 
         lineas.limpiar();
+        // Reflejos a media resolucion: un cuarto de los rayos. Primero la profundidad de todo (para que lo
+        // que tapa el piso lo tape tambien aqui) y despues solo el piso y los espejos, que trazan su reflejo.
+        if (modoTrazado > 0) {
+            glBindFramebuffer(GL_FRAMEBUFFER, fboReflejo);
+            glViewport(0, 0, max(1, ancho / 2), max(1, alto / 2));
+            glClearColor(0, 0, 0, 0);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            shEscena.setInt("soloProfundidad", 1);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            escena.dibujar(shEscena, desdeArriba, NULL, true);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            shEscena.setInt("soloProfundidad", 0);
+            shEscena.setInt("pasadaReflejo", 1);
+            glDepthFunc(GL_LEQUAL);
+            escena.dibujarReflectantes(shEscena, desdeArriba);
+            glDepthFunc(GL_LESS);
+            shEscena.setInt("pasadaReflejo", 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, ancho, alto);
+            glActiveTexture(GL_TEXTURE10);
+            glBindTexture(GL_TEXTURE_2D, texReflejo);
+            glActiveTexture(GL_TEXTURE0);
+        }
+        shEscena.setVec2("pantalla", glm::vec2(ancho, alto));
+
         // pasada previa de profundidad: despues el shader con rayos corre una sola vez por pixel visible
         // (sin ella, cada muro tapado por otro tambien lanzaba sus rayos)
         shEscena.setInt("soloProfundidad", 1);
         glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
-        escena.dibujar(shEscena, desdeArriba, NULL);
+        escena.dibujar(shEscena, desdeArriba, NULL, true);
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         shEscena.setInt("soloProfundidad", 0);
         glDepthFunc(GL_LEQUAL);

@@ -129,6 +129,8 @@ public:
     glm::vec3 limMin, limMax;
     bool apagon;
 
+    glm::vec4 planos[6];   // frustum de la camara actual
+    int dibujados;         // objetos que pasaron el recorte en la ultima pasada
     vector<Zona> zonas;
     vector<Puerta> puertas;
     vector<pair<string, glm::vec3>> salidasDatos;
@@ -171,7 +173,6 @@ public:
             if (o->material->nombre == "Piso") o->material = terrazo;
             if (o->material->nombre == "Luminaria") o->obstaculo = false;
             if (o->material->nombre == "Espejo") o->material->reflejo = 0.9f;
-            if (o->material->nombre == "Vidrio") o->material->reflejo = 0.08f;
         }
 
         matBarrera = new Material("barrera", glm::vec3(0.8f, 0.2f, 0.15f));
@@ -236,14 +237,49 @@ public:
         for (int i = 0; i < n; i++) luces[i]->enviar(sh, i);
     }
 
-    // pasada opaca
-    void dibujar(Shader& sh, bool sinTecho, Objeto* seleccionado) {
+    // Planos de recorte del frustum sacados de PV (metodo de Gribb y Hartmann): cada plano es la fila 4
+    // de PV mas o menos la fila 1, 2 o 3. Un punto esta dentro si da >= 0 en los seis.
+    void ponerFrustum(const glm::mat4& PV) {
+        for (int k = 0; k < 3; k++) {
+            glm::vec4 fila(PV[0][k], PV[1][k], PV[2][k], PV[3][k]), w(PV[0][3], PV[1][3], PV[2][3], PV[3][3]);
+            planos[2 * k] = w + fila;
+            planos[2 * k + 1] = w - fila;
+        }
+    }
+
+    // la caja queda fuera si su esquina mas adentro de algun plano igual cae del lado de afuera
+    bool enCamara(Objeto* o) {
+        glm::vec3 mn, mx;
+        o->cajaMundo(mn, mx);
+        for (int k = 0; k < 6; k++) {
+            glm::vec3 n(planos[k]);
+            glm::vec3 p(n.x >= 0 ? mx.x : mn.x, n.y >= 0 ? mx.y : mn.y, n.z >= 0 ? mx.z : mn.z);
+            if (glm::dot(n, p) + planos[k].w < 0) return false;
+        }
+        return true;
+    }
+
+    // pasada opaca; con soloForma no se envia el material (pasadas de profundidad)
+    void dibujar(Shader& sh, bool sinTecho, Objeto* seleccionado, bool soloForma = false) {
+        dibujados = 0;
         for (Objeto* o : objetos) {
-            if ((sinTecho && o->techo) || o->material->transparente()) continue;
+            if ((sinTecho && o->techo) || o->material->transparente() || !enCamara(o)) continue;
+            dibujados++;
+            if (soloForma) {
+                o->dibujar(sh, false);
+                continue;
+            }
             if (o == seleccionado) sh.setFloat("resalte", 1.0f);
             o->dibujar(sh);
             if (o == seleccionado) sh.setFloat("resalte", 0.0f);
         }
+    }
+
+    // solo lo que refleja y es opaco (piso, espejo): para la pasada de reflejos a media resolucion
+    void dibujarReflectantes(Shader& sh, bool sinTecho) {
+        for (Objeto* o : objetos)
+            if (o->material->reflejo > 0.0f && !o->material->transparente() && !(sinTecho && o->techo) && enCamara(o))
+                o->dibujar(sh);
     }
 
     // Vidrios al final, del mas lejano al mas cercano: con mezcla alfa el orden importa,
@@ -252,7 +288,7 @@ public:
     void dibujarTransparentes(Shader& sh, bool sinTecho, glm::vec3 posCamara) {
         vector<pair<float, Objeto*>> lista;
         for (Objeto* o : objetos) {
-            if (!o->material->transparente() || (sinTecho && o->techo)) continue;
+            if (!o->material->transparente() || (sinTecho && o->techo) || !enCamara(o)) continue;
             glm::vec3 mn, mx;
             o->cajaMundo(mn, mx);
             glm::vec3 d = (mn + mx) * 0.5f - posCamara;

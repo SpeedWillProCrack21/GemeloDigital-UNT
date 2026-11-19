@@ -6,6 +6,41 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 class Objeto {
+private:
+    // matrices y caja guardadas: solo se recalculan si el objeto se movio (gizmo) o cambio su base
+    glm::vec3 cPos, cRot, cEsc;
+    glm::mat4 cBase, cM;
+    glm::mat3 cN;
+    glm::vec3 cMin, cMax;
+    bool hayCache;
+
+    void actualizar() {
+        if (hayCache && cPos == posicion && cRot == rotacion && cEsc == escala && cBase == base) return;
+        glm::mat4 M(1.0f);
+        M = glm::translate(M, posicion);
+        M = glm::rotate(M, glm::radians(rotacion.y), glm::vec3(0, 1, 0));
+        M = glm::rotate(M, glm::radians(rotacion.x), glm::vec3(1, 0, 0));
+        M = glm::rotate(M, glm::radians(rotacion.z), glm::vec3(0, 0, 1));
+        M = glm::scale(M, escala);
+        cM = M * base;
+        cN = glm::mat3(glm::transpose(glm::inverse(cM)));
+        cMin = glm::vec3(1e9f);
+        cMax = glm::vec3(-1e9f);
+        for (int i = 0; i < 8; i++) {
+            glm::vec3 c((i & 1) ? malla->cajaMax.x : malla->cajaMin.x,
+                        (i & 2) ? malla->cajaMax.y : malla->cajaMin.y,
+                        (i & 4) ? malla->cajaMax.z : malla->cajaMin.z);
+            glm::vec3 p = glm::vec3(cM * glm::vec4(c, 1.0f));
+            cMin = glm::min(cMin, p);
+            cMax = glm::max(cMax, p);
+        }
+        cPos = posicion;
+        cRot = rotacion;
+        cEsc = escala;
+        cBase = base;
+        hayCache = true;
+    }
+
 public:
     string nombre;
     Malla* malla;
@@ -29,40 +64,28 @@ public:
         visible = true;
         obstaculo = true;
         techo = false;
+        hayCache = false;
     }
 
     // M = T * Ry * Rx * Rz * S * base
     glm::mat4 getModelo() {
-        glm::mat4 M(1.0f);
-        M = glm::translate(M, posicion);
-        M = glm::rotate(M, glm::radians(rotacion.y), glm::vec3(0, 1, 0));
-        M = glm::rotate(M, glm::radians(rotacion.x), glm::vec3(1, 0, 0));
-        M = glm::rotate(M, glm::radians(rotacion.z), glm::vec3(0, 0, 1));
-        M = glm::scale(M, escala);
-        return M * base;
+        actualizar();
+        return cM;
     }
 
     // caja envolvente alineada a los ejes, en mundo (a partir de las 8 esquinas de la caja local)
     void cajaMundo(glm::vec3& mn, glm::vec3& mx) {
-        glm::mat4 M = getModelo();
-        mn = glm::vec3(1e9f);
-        mx = glm::vec3(-1e9f);
-        for (int i = 0; i < 8; i++) {
-            glm::vec3 c((i & 1) ? malla->cajaMax.x : malla->cajaMin.x,
-                        (i & 2) ? malla->cajaMax.y : malla->cajaMin.y,
-                        (i & 4) ? malla->cajaMax.z : malla->cajaMin.z);
-            glm::vec3 p = glm::vec3(M * glm::vec4(c, 1.0f));
-            mn = glm::min(mn, p);
-            mx = glm::max(mx, p);
-        }
+        actualizar();
+        mn = cMin;
+        mx = cMax;
     }
 
     void dibujar(Shader& sh, bool conMaterial = true) {
         if (!visible) return;
-        glm::mat4 M = getModelo();
-        sh.setMat4("modelo", M);
+        actualizar();
+        sh.setMat4("modelo", cM);
         if (conMaterial) {
-            sh.setMat3("matNormal", glm::mat3(glm::transpose(glm::inverse(M))));
+            sh.setMat3("matNormal", cN);
             material->aplicar(sh);
         }
         malla->dibujar();

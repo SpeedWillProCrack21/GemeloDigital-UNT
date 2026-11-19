@@ -3,7 +3,9 @@
 
 #include "Objeto.h"
 #include "Shader.h"
+#include "Luz.h"
 #include <algorithm>
+#include <thread>
 
 // BVH (jerarquia de volumenes envolventes) con los triangulos fijos del pabellon en coordenadas de mundo.
 // Se sube a la GPU en dos texturas de datos (samplerBuffer) para que el shader lance rayos:
@@ -21,7 +23,59 @@ private:
 
     vector<Tri> tris;
     vector<Nodo> nodos;
-    GLuint bufNodos, bufTris, texNodos, texTris;
+    GLuint bufNodos, bufTris, texNodos, texTris, texVis, bufLuz, texLuz;
+
+    // losas en la CPU: true si el rayo entra a la caja antes de tMax
+    static bool rayoCaja(glm::vec3 o, glm::vec3 inv, glm::vec3 mn, glm::vec3 mx, float tMax) {
+        float tEntra = 0.0f, tSale = tMax;
+        for (int k = 0; k < 3; k++) {
+            float t0 = (mn[k] - o[k]) * inv[k], t1 = (mx[k] - o[k]) * inv[k];
+            if (t0 > t1) swap(t0, t1);
+            tEntra = max(tEntra, t0);
+            tSale = min(tSale, t1);
+            if (tEntra > tSale) return false;
+        }
+        return true;
+    }
+
+    // Moller-Trumbore, igual que en el shader y en el selector
+    static float rayoTriangulo(glm::vec3 o, glm::vec3 d, const Tri& t) {
+        glm::vec3 e1 = t.b - t.a, e2 = t.c - t.a, p = glm::cross(d, e2);
+        float det = glm::dot(e1, p);
+        if (fabs(det) < 1e-9f) return -1.0f;
+        float inv = 1.0f / det;
+        glm::vec3 s = o - t.a;
+        float u = glm::dot(s, p) * inv;
+        if (u < 0.0f || u > 1.0f) return -1.0f;
+        glm::vec3 q = glm::cross(s, e1);
+        float v = glm::dot(d, q) * inv;
+        if (v < 0.0f || u + v > 1.0f) return -1.0f;
+        return glm::dot(e2, q) * inv;
+    }
+
+    // rayo de sombra en la CPU: algun muro entre o y o + d*tMax
+    bool tapa(glm::vec3 o, glm::vec3 d, float tMax) const {
+        glm::vec3 inv;
+        for (int k = 0; k < 3; k++) inv[k] = fabs(d[k]) > 1e-12f ? 1.0f / d[k] : 1e30f;
+        int pila[64], n = 0;
+        pila[n++] = 0;
+        while (n > 0) {
+            int i = pila[--n];
+            const Nodo& nd = nodos[i];
+            if (!rayoCaja(o, inv, nd.mn, nd.mx, tMax)) continue;
+            if (nd.cuenta > 0) {
+                for (int k = nd.primero; k < nd.primero + nd.cuenta; k++) {
+                    if (!tris[k].sombra) continue;
+                    float t = rayoTriangulo(o, d, tris[k]);
+                    if (t > 0.001f && t < tMax) return true;
+                }
+            } else if (n < 62) {
+                pila[n++] = nd.der;
+                pila[n++] = i + 1;
+            }
+        }
+        return false;
+    }
 
     // division por la mediana de los centroides en el eje mas largo
     int armar(int ini, int fin) {
@@ -98,7 +152,58 @@ private:
     }
 
 public:
-    BVH() { bufNodos = bufTris = texNodos = texTris = 0; }
+    BVH() { bufNodos = bufTris = texNodos = texTris = texVis = bufLuz = texLuz = 0; }
+
+    // volumen de visibilidad: grilla de puntos y, en cada punto, que fraccion llega de cada luz (0 o 1)
+    glm::vec3 visMin, visTam;
+    int visLuces;
+
+    // Ray tracing precalculado: desde el centro de cada celda se lanza un rayo de sombra hacia cada luz.
+    // Las luces y los muros no se mueven, asi que basta hacerlo una vez (o al mover algo con el gizmo).
+    // Queda en una textura 3D con filtro trilineal: el shader lee la visibilidad de las 32 luces casi gratis.
+    // Las luces van una al lado de la otra en X: la franja de la luz i ocupa [i*nx, (i+1)*nx).
+    void calcularVisibilidad(const vector<glm::vec3>& luces, const vector<bool>& puntual,
+                             glm::vec3 mn, glm::vec3 mx, float paso) {
+        int nl = min((int)luces.size(), 32);
+        int nx = (int)ceil((mx.x - mn.x) / paso), ny = (int)ceil((mx.y - mn.y) / paso), nz = (int)ceil((mx.z - mn.z) / paso);
+        vector<unsigned char> datos((size_t)nx * nl * ny * nz);
+        int hilos = max(1u, std::thread::hardware_concurrency());
+        auto trabajar = [&](int h) {
+            for (int z = h; z < nz; z += hilos)
+                for (int y = 0; y < ny; y++)
+                    for (int x = 0; x < nx; x++) {
+                        glm::vec3 c = mn + (glm::vec3(x, y, z) + 0.5f) * paso;
+                        for (int l = 0; l < nl; l++) {
+                            bool ve = true;
+                            if (puntual[l]) {
+                                glm::vec3 h3 = luces[l] - c;
+                                float d = glm::length(h3);
+                                ve = d < 0.06f || !tapa(c, h3 / d, d - 0.05f);
+                            }
+                            datos[((size_t)z * ny + y) * nx * nl + (size_t)l * nx + x] = ve ? 255 : 0;
+                        }
+                    }
+        };
+        vector<std::thread> grupo;
+        for (int h = 0; h < hilos; h++) grupo.push_back(std::thread(trabajar, h));
+        for (std::thread& t : grupo) t.join();
+
+        if (!texVis) glGenTextures(1, &texVis);
+        glBindTexture(GL_TEXTURE_3D, texVis);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage3D(GL_TEXTURE_3D, 0, GL_R8, nx * nl, ny, nz, 0, GL_RED, GL_UNSIGNED_BYTE, datos.data());
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        visMin = mn;
+        visTam = glm::vec3(nx, ny, nz) * paso;
+        visLuces = nl;
+        cout << "Visibilidad: " << nx << "x" << ny << "x" << nz << " celdas de " << paso << " m, " << nl << " luces, "
+             << (long long)nx * ny * nz * nl << " rayos en " << hilos << " hilos" << endl;
+    }
 
     int numTriangulos() { return tris.size(); }
 
@@ -143,11 +248,53 @@ public:
         cout << "BVH: " << tris.size() << " triangulos, " << nodos.size() << " nodos" << endl;
     }
 
+    // Luz que recibe cada triangulo en su centro, con rayo de sombra hacia cada luz: lo que se ve en un
+    // reflejo ya viene iluminado y el shader no recorre las 30 luces por pixel. Dos partes por triangulo:
+    // luces normales (se apagan en el apagon) y de emergencia (con intensidad 1; el shader aplica el parpadeo).
+    void iluminarTriangulos(vector<Luz*>& luces) {
+        vector<glm::vec4> datos(tris.size() * 2);
+        int hilos = max(1u, std::thread::hardware_concurrency());
+        auto trabajar = [&](int h) {
+            for (size_t k = h; k < tris.size(); k += hilos) {
+                const Tri& t = tris[k];
+                glm::vec3 n = glm::normalize(glm::cross(t.b - t.a, t.c - t.a));
+                glm::vec3 p = t.centro + n * 0.05f;
+                glm::vec3 normal(0.0f), emergencia(0.0f);
+                for (Luz* l : luces) {
+                    if (!l->controlable) continue;   // el fuego se mueve: no entra
+                    LuzPuntual* lp = dynamic_cast<LuzPuntual*>(l);
+                    if (!lp) {
+                        LuzDireccional* ld = dynamic_cast<LuzDireccional*>(l);
+                        if (ld) normal += l->color * l->intensidad * max(glm::dot(n, -ld->direccion), 0.0f);
+                        continue;
+                    }
+                    glm::vec3 h3 = lp->posicion - p;
+                    float d = glm::length(h3);
+                    float dif = glm::dot(n, h3 / d);
+                    if (dif <= 0.0f || tapa(p, h3 / d, d - 0.05f)) continue;
+                    float aten = 1.0f / (lp->kc + lp->kl * d + lp->kq * d * d);
+                    if (l->deEmergencia) emergencia += l->color * dif * aten;
+                    else normal += l->color * l->intensidad * dif * aten;
+                }
+                datos[2 * k] = glm::vec4(normal, 0.0f);
+                datos[2 * k + 1] = glm::vec4(emergencia, 0.0f);
+            }
+        };
+        vector<std::thread> grupo;
+        for (int h = 0; h < hilos; h++) grupo.push_back(std::thread(trabajar, h));
+        for (std::thread& t : grupo) t.join();
+        llenar(bufLuz, texLuz, datos);
+    }
+
     void enlazar() {
         glActiveTexture(GL_TEXTURE6);
         glBindTexture(GL_TEXTURE_BUFFER, texNodos);
         glActiveTexture(GL_TEXTURE7);
         glBindTexture(GL_TEXTURE_BUFFER, texTris);
+        glActiveTexture(GL_TEXTURE8);
+        glBindTexture(GL_TEXTURE_3D, texVis);
+        glActiveTexture(GL_TEXTURE9);
+        glBindTexture(GL_TEXTURE_BUFFER, texLuz);
         glActiveTexture(GL_TEXTURE0);
     }
 
@@ -157,7 +304,12 @@ public:
         glDeleteBuffers(1, &bufTris);
         glDeleteTextures(1, &texNodos);
         glDeleteTextures(1, &texTris);
-        bufNodos = bufTris = texNodos = texTris = 0;
+        if (texVis) glDeleteTextures(1, &texVis);
+        if (bufLuz) {
+            glDeleteBuffers(1, &bufLuz);
+            glDeleteTextures(1, &texLuz);
+        }
+        bufNodos = bufTris = texNodos = texTris = texVis = bufLuz = texLuz = 0;
     }
 };
 

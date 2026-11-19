@@ -69,36 +69,42 @@ Simplificaciones del pabellón:
   cabina de técnicos al fondo.
 - Las puertas se modelan abiertas hacia el pasillo, como en las fotos; las hojas son obstáculos en el pasillo.
 
-## Ray tracing propio (GLSL)
+## Ray tracing propio
 `TrazadoRayos.h` arma una BVH con los triángulos fijos del pabellón en coordenadas de mundo (división por la mediana
 de los centroides en el eje más largo, hojas de hasta 4 triángulos). Los triángulos de más de 2.5 m (muros, piso,
-losa) se parten antes por el punto medio del lado más largo, para que las cajas queden ajustadas. La BVH se sube a la
-GPU en dos `samplerBuffer` y el shader la recorre con una pila: prueba de losas contra las cajas, Möller–Trumbore
-contra los triángulos (la misma matemática del selector), visitando primero la caja hija que el rayo cruza antes.
+losa) se parten antes por el punto medio del lado más largo, para que las cajas queden ajustadas. La misma BVH se
+recorre en la CPU y en la GPU (dos `samplerBuffer`): prueba de losas contra las cajas y Möller–Trumbore contra los
+triángulos, la misma matemática del selector.
 
-Por píxel se lanzan:
-- rayos de sombra hacia las 2 (o 4) luces que más llegan a ese punto; solo chocan con muros, zócalos y tabiques, así
-  la luz de un ambiente ya no atraviesa las paredes. Con rayos activos solo cuentan las luces trazadas;
-- un rayo de reflejo en el terrazo pulido, el espejo y los vidrios, mezclado con Fresnel de Schlick
-  `F = F0 + (1 − F0)(1 − N·V)^5` (terrazo F0 = 0.04, vidrio 0.08, espejo 0.9).
+Cómo se usa, pensando en que corra a más de 100 fps en una GTX 1660 Super:
+- **Sombras precalculadas (CPU, al cargar):** desde una grilla de puntos cada 0.4 m se lanza un rayo de sombra hacia
+  cada luz (61×15×152 puntos × 30 luces = 4.2 millones de rayos, 0.5 s en 12 hilos). El resultado queda en una
+  textura 3D; el shader lee la visibilidad de cada luz con filtro trilineal, por eso la sombra sale suave como la de
+  una luminaria real. Solo tapan muros, zócalos y tabiques: la luz de un ambiente ya no atraviesa las paredes.
+- **Luz de cada triángulo (CPU, al cargar):** lo que se ve en un reflejo ya viene iluminado (con sus rayos de
+  sombra), separado en luces normales y de emergencia para que el apagón y el parpadeo sigan funcionando.
+- **Reflejos trazados (GPU, cada cuadro):** un rayo por píxel del terrazo pulido y del espejo, en una pasada a media
+  resolución (un cuarto de los rayos), mezclado con Fresnel de Schlick `F = F0 + (1 − F0)(1 − N·V)^5`
+  (terrazo F0 = 0.04, espejo 0.9). Se traza hasta 12 m y solo donde F > 0.03 y a menos de 30 m de la cámara.
+- Se vuelve a calcular todo si el gizmo mueve un objeto o se pone una barrera.
 
-`K` cambia entre sin rayos, normal (2 sombras + reflejo) y calidad (4 sombras + reflejo). `--sin-trazado` y
-`--calidad` lo fijan desde la línea de comandos. Rendimiento medido a 1280×720 en GTX 1660 Super:
+`K` cambia entre sin rayos, normal (lo anterior) y calidad (4 rayos de sombra por píxel hacia las luces más fuertes,
+sin precálculo; sirve para comparar). `--sin-trazado`, `--calidad` y `--ventana 1920x1080` desde la línea de comandos.
 
-| Modo | fps |
-|---|---|
-| Sin rayos | 159 a 177 |
-| Normal | 23 a 33 |
-| Calidad | 11 a 17 |
+| Resolución | Sin rayos | Normal | Calidad |
+|---|---|---|---|
+| 1280×720 | 277 a 386 fps | 164 a 314 fps | 11 a 17 fps |
+| 1920×1080 | 171 a 285 fps | 100 a 199 fps | — |
 
-Decisiones medidas al optimizar: una pasada previa de profundidad deja que los rayos se lancen una sola vez por
-píxel visible; los arreglos locales de 32 luces y varias llamadas a `trazar()` (cada una copia el recorrido en el
-programa) agotaban los registros de la GPU: con variables sueltas y una sola llamada dentro de un bucle se pasó de 4
-a más de 20 fps.
+Otras optimizaciones medidas: pasada previa de profundidad (el shader caro corre una vez por píxel visible), recorte
+por frustum (los 6 planos se sacan de `P·V`; una caja queda fuera si su esquina más adentro de algún plano cae
+afuera), ubicaciones de uniforms y matrices de cada objeto guardadas en vez de recalcularlas en cada pasada. En la
+versión por píxel, los arreglos de 32 luces y varias llamadas a `trazar()` agotaban los registros de la GPU (de 4 a
+más de 20 fps al quitarlos).
 
-Simplificaciones: la BVH solo tiene la geometría fija (las personas no se ven en los reflejos ni tapan luces; sus
-sombras las da el mapa de sombras); cada ambiente es una luz puntual, por eso puertas, columnas y vigas no tapan esa
-luz (con los fluorescentes repartidos del techo real esas sombras casi no existen); el reflejo se ilumina sin sombras.
+Simplificaciones: la BVH solo tiene la geometría fija (las personas no se reflejan ni tapan luces; sus sombras
+salen del mapa de sombras); cada ambiente es una luz puntual, por eso puertas, columnas y vigas no tapan esa luz; el
+fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más opacos en ángulo rasante).
 
 ## Controles
 Tecla `H` dentro del programa. `F12` guarda una captura en `capturas/`.

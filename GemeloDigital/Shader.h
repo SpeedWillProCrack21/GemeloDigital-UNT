@@ -6,6 +6,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <string>
 #include <vector>
+#include <unordered_map>
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -14,6 +15,15 @@ using namespace std;
 class Shader {
 private:
     GLuint id;
+    unordered_map<string, GLint> ubicaciones;   // glGetUniformLocation busca por texto: se hace una vez por nombre
+
+    GLint u(const string& n) {
+        auto it = ubicaciones.find(n);
+        if (it != ubicaciones.end()) return it->second;
+        GLint l = glGetUniformLocation(id, n.c_str());
+        ubicaciones[n] = l;
+        return l;
+    }
 
     string leerArchivo(const string& ruta) {
         ifstream f(ruta);
@@ -68,12 +78,13 @@ public:
 
     void usar() { glUseProgram(id); }
 
-    void setInt(const string& n, int v) { glUniform1i(glGetUniformLocation(id, n.c_str()), v); }
-    void setFloat(const string& n, float v) { glUniform1f(glGetUniformLocation(id, n.c_str()), v); }
-    void setVec3(const string& n, const glm::vec3& v) { glUniform3fv(glGetUniformLocation(id, n.c_str()), 1, glm::value_ptr(v)); }
-    void setMat3(const string& n, const glm::mat3& m) { glUniformMatrix3fv(glGetUniformLocation(id, n.c_str()), 1, GL_FALSE, glm::value_ptr(m)); }
-    void setMat4v(const string& n, const vector<glm::mat4>& m) { glUniformMatrix4fv(glGetUniformLocation(id, n.c_str()), m.size(), GL_FALSE, glm::value_ptr(m[0])); }
-    void setMat4(const string& n, const glm::mat4& m) { glUniformMatrix4fv(glGetUniformLocation(id, n.c_str()), 1, GL_FALSE, glm::value_ptr(m)); }
+    void setInt(const string& n, int v) { glUniform1i(u(n), v); }
+    void setFloat(const string& n, float v) { glUniform1f(u(n), v); }
+    void setVec2(const string& n, const glm::vec2& v) { glUniform2fv(u(n), 1, glm::value_ptr(v)); }
+    void setVec3(const string& n, const glm::vec3& v) { glUniform3fv(u(n), 1, glm::value_ptr(v)); }
+    void setMat3(const string& n, const glm::mat3& m) { glUniformMatrix3fv(u(n), 1, GL_FALSE, glm::value_ptr(m)); }
+    void setMat4v(const string& n, const vector<glm::mat4>& m) { glUniformMatrix4fv(u(n), m.size(), GL_FALSE, glm::value_ptr(m[0])); }
+    void setMat4(const string& n, const glm::mat4& m) { glUniformMatrix4fv(u(n), 1, GL_FALSE, glm::value_ptr(m)); }
 };
 
 #endif

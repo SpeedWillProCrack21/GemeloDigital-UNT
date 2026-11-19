@@ -45,7 +45,7 @@
     { "nombre": "Sala_Profesores_1", "tipo": "oficina", "lado": "izq", "desde": 10, "largo": 10, "puertas": [8.8] },
     { "nombre": "Laboratorio_B", "tipo": "laboratorio", "lado": "izq", "desde": 20, "largo": 16, "frente": "fin", "puertas": [14.9] },
     { "nombre": "Sala_Profesores_2", "tipo": "oficina", "lado": "izq", "desde": 36, "largo": 10, "puertas": [8.8] },
-    { "nombre": "Zona_Tecnica", "tipo": "abierta", "lado": "izq", "desde": 46, "largo": 11 },
+    { "nombre": "Cerrado_Fondo", "tipo": "cerrado", "lado": "izq", "desde": 46, "largo": 11 },
 
     { "nombre": "Administracion", "tipo": "zona", "lado": "der", "desde": 0, "largo": 11, "puertas": [5.2] },
     { "nombre": "Info_1", "tipo": "aula", "lado": "der", "desde": 11, "largo": 10.5, "frente": "inicio", "puertas": [1.2], "carpetas": 48 },
@@ -74,9 +74,8 @@
     { "lado": "der", "de": [5.0, 8.0], "a": [9.0, 8.0], "puertas": [] }
   ],
 
-  "_cabinas": "Cuartos de madera de coordinacion y tecnicos al fondo, no llegan al techo (foto_01, foto_02, foto_03, foto_05). x_pasillo se mide desde el muro izquierdo del pasillo.",
+  "_cabinas": "Cuarto de madera de coordinacion y tecnicos al fondo del pasillo, no llegan al techo (foto_01, foto_02, foto_03, foto_05). x_pasillo se mide desde el muro izquierdo del pasillo.",
   "cabinas": [
-    { "nombre": "Coordinacion", "lado": "izq", "d": [4.4, 8.9], "y": [51.5, 56.9], "alto": 2.7, "puerta": ["x1", 1.0] },
     { "nombre": "Tecnicos", "x_pasillo": [1.1, 4.5], "y": [53.0, 56.9], "alto": 2.7, "puerta": ["y0", 2.4] }
   ]
 }

@@ -568,7 +568,7 @@ def ambiente(R):
         vanos.append((a, b, -0.1, PUERTA["alto"] + 0.6))
         mx, mz = motor(xc, y0 + (a + b) / 2)
         datos.append("puerta %s %.3f %.3f %.2f" % (nom, mx, mz, b - a))
-    if tipo not in ("zona", "bano", "abierta"):
+    if tipo not in ("zona", "bano", "abierta", "cerrado"):
         for k, (a, b) in enumerate(bahias):
             vanos.append((a - y0 + 0.35, b - y0 - 0.35, VALTA["desde"], VALTA["hasta"]))
             ventana("Alta_%s_%d" % (nom, k + 1), False, xc, a + 0.35, b - 0.35, VALTA["desde"], VALTA["hasta"],
@@ -579,7 +579,9 @@ def ambiente(R):
 
     # muro exterior: ventanas grandes
     vanos = []
-    if tipo == "zona":
+    if tipo == "cerrado":
+        tramos = []          # tramo sin uso detras del muro del pasillo: muros lisos
+    elif tipo == "zona":
         # una ventana por cada subambiente que toca el muro exterior
         tramos = [(r["y"][0], r["y"][1]) for r in M.get("subambientes", [])
                   if abs((min(r["x"]) if s < 0 else max(r["x"])) - xe) < 1e-6]
@@ -606,6 +608,8 @@ def ambiente(R):
         vigas.add((s, round(y, 3)))
         ys_columnas.add(round(y, 3))
 
+    if tipo == "cerrado":
+        return
     xi0, xi1, yi0, yi1 = interior(xc, xe, y0, y1)
     mx0, mz0 = motor(min(xc, xe), y1)
     mx1, mz1 = motor(max(xc, xe), y0)
@@ -839,7 +843,7 @@ def renders(carpeta):
                 ob.hide_render = ocultar
 
     for R in M["ambientes"]:
-        if R["tipo"] == "zona":
+        if R["tipo"] in ("zona", "cerrado"):
             continue
         s = -1 if R["lado"] == "izq" else 1
         rotulo(R["nombre"], s * (A / 2 + F / 2), R["desde"] + R["largo"] / 2, 0.75)

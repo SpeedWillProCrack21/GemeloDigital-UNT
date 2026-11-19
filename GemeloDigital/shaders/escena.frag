@@ -51,7 +51,25 @@ uniform float resalte;           // objeto seleccionado
 uniform samplerBuffer bvhNodos;  // 2 texeles por nodo: (min, primero|derecho) (max, cuenta)
 uniform samplerBuffer bvhTris;   // 3 texeles por triangulo: (v0, r) (e1, g) (e2, b)
 uniform bool trazado;
-uniform int sombrasTrazadas;     // cuantas de las 4 luces mas fuertes llevan rayo de sombra
+uniform int sombrasTrazadas;     // 0: sombras del volumen precalculado; 2 o 4: rayos de sombra por pixel
+uniform sampler3D visibilidad;   // volumen de visibilidad: franja en X por cada luz
+uniform vec3 visMin, visTam;
+uniform int visLuces;
+uniform samplerBuffer luzTris;   // luz precalculada por triangulo: (normales) (emergencia)
+uniform float factorNormal, factorEmergencia;   // estado del apagon y parpadeo de emergencia
+uniform bool pasadaReflejo;      // pasada a media resolucion: solo traza el reflejo de los pisos y espejos
+uniform sampler2D texReflejo;    // resultado de esa pasada, que la pasada normal lee
+uniform vec2 pantalla;           // tamano de la ventana en pixeles
+
+// Visibilidad precalculada de la luz i en p (0 tapada, 1 llega). El filtro trilineal mezcla las 8 celdas
+// vecinas, y la sombra queda suave como la de una luminaria de verdad.
+float luzVisible(int i, vec3 p) {
+    if (i >= visLuces) return 1.0;
+    vec3 u = (p - visMin) / visTam;
+    float nx = float(textureSize(visibilidad, 0).x) / float(visLuces);
+    float x = clamp(u.x * nx, 0.5, nx - 0.5);   // sin mezclar con la franja de la luz vecina
+    return texture(visibilidad, vec3((float(i) * nx + x) / (nx * float(visLuces)), u.y, u.z)).r;
+}
 uniform bool soloProfundidad;  // pasada previa: solo llena el z-buffer
 
 // rayo contra caja alineada (metodo de las losas): t de entrada, o 1e30 si no la toca antes de tMax
@@ -126,24 +144,14 @@ float trazar(vec3 o, vec3 d, float tMax, bool cualquiera, out int tri) {
     return t;
 }
 
-// color de lo que se ve en el reflejo: difuso simple en el punto de choque (sin sombras)
+// color de lo que se ve en el reflejo: albedo del triangulo por la luz que tiene precalculada
 vec3 colorReflejado(vec3 o, vec3 R, float t, int k) {
     if (k < 0) return colorNiebla;
     vec4 a = texelFetch(bvhTris, 3 * k), b = texelFetch(bvhTris, 3 * k + 1), c = texelFetch(bvhTris, 3 * k + 2);
     vec3 alb = vec3(abs(a.w), b.w, c.w);
-    vec3 n = normalize(cross(b.xyz, c.xyz));
-    if (dot(n, R) > 0.0) n = -n;
-    vec3 p = o + R * t;
-    vec3 luz = vec3(ambiente);
-    for (int i = 0; i < numLuces; i++) {
-        if (luces[i].tipo == 0) {
-            luz += luces[i].color * max(dot(n, -luces[i].direccion), 0.0);
-        } else {
-            vec3 h = luces[i].posicion - p;
-            float d = length(h);
-            luz += luces[i].color * max(dot(n, h / d), 0.0) / (luces[i].kc + luces[i].kl * d + luces[i].kq * d * d);
-        }
-    }
+    // la luz de ese triangulo ya viene calculada (con sus rayos de sombra) desde la CPU
+    vec3 luz = vec3(ambiente) + factorNormal * texelFetch(luzTris, 2 * k).rgb
+             + factorEmergencia * texelFetch(luzTris, 2 * k + 1).rgb;
     return alb * luz;
 }
 
@@ -260,7 +268,7 @@ void main() {
     // porque un arreglo grande no cabe en los registros de la GPU y el shader se vuelve 4 veces mas lento.
     int m0 = -1, m1 = -1, m2 = -1, m3 = -1;
     float p0 = 1e-4, p1 = 1e-4, p2 = 1e-4, p3 = 1e-4;
-    if (trazado)
+    if (trazado && sombrasTrazadas > 0)
         for (int i = 0; i < numLuces; i++) {
             if (luces[i].tipo == 0) continue;
             vec3 h = luces[i].posicion - posMundo;
@@ -279,19 +287,27 @@ void main() {
     int tapadas = 0;          // bit r encendido = la luz r-esima no llega
     float tRef = 0.0;
     int triRef = -1;
-    bool conReflejo = trazado && material.reflejo > 0.0;
     vec3 R = reflect(-V, N);
+    float F = material.reflejo + (1.0 - material.reflejo) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+    if (material.reflejo < 0.5) F *= 0.7;   // terrazo: no es un espejo
+    // casi de frente o a mas de 30 m el reflejo no se nota: no se traza
+    // el reflejo se traza solo en la pasada a media resolucion (piso y espejo)
+    bool conReflejo = pasadaReflejo && trazado && material.reflejo > 0.0 && F > 0.03 && length(posCamara - posMundo) < 30.0;
     vec3 o = posMundo + N * 0.02;
     for (int r = 0; r < 5; r++) {
         int m = r == 0 ? m0 : (r == 1 ? m1 : (r == 2 ? m2 : m3));
-        if (r < 4 && (m < 0 || r >= sombrasTrazadas)) continue;
+        if (r < 4 && (m < 0 || r >= sombrasTrazadas || pasadaReflejo)) continue;
         if (r == 4 && !conReflejo) break;
         vec3 h = r < 4 ? luces[m].posicion - posMundo : R;
-        float d = r < 4 ? length(h) : 40.0;
+        float d = r < 4 ? length(h) : 12.0;
         int k;
         float t = trazar(o, r < 4 ? h / d : R, r < 4 ? d - 0.05 : d, r < 4, k);
         if (r < 4) { if (t < d - 0.05) tapadas |= 1 << r; }
         else { tRef = t; triRef = k; }
+    }
+    if (pasadaReflejo) {
+        fragColor = vec4(conReflejo ? colorReflejado(o, R, tRef, triRef) : vec3(0.0), 1.0);
+        return;
     }
 
     for (int i = 0; i < numLuces; i++) {
@@ -300,17 +316,21 @@ void main() {
         // con rayos solo cuentan las luces cuya sombra se trazo: una luz sin trazar se colaria por los muros
         // y, al entrar o salir del grupo de las mas fuertes, dejaria bordes marcados en las paredes
         if (trazado && luces[i].tipo != 0) {
-            int r = i == m0 ? 0 : (i == m1 ? 1 : (i == m2 ? 2 : (i == m3 ? 3 : 9)));
-            if (r >= sombrasTrazadas || (tapadas & (1 << r)) != 0) aporte = vec3(0.0);
+            if (sombrasTrazadas == 0) {
+                aporte *= luzVisible(i, posMundo + N * 0.45);   // 0.45: el punto queda del lado del ambiente
+            } else {
+                int r = i == m0 ? 0 : (i == m1 ? 1 : (i == m2 ? 2 : (i == m3 ? 3 : 9)));
+                if (r >= sombrasTrazadas || (tapadas & (1 << r)) != 0) aporte = vec3(0.0);
+            }
         }
         c += aporte;
     }
 
     // reflejo trazado (piso pulido, espejo, vidrio); Fresnel de Schlick: F = F0 + (1 - F0)(1 - cos)^5
-    if (conReflejo) {
-        float F = material.reflejo + (1.0 - material.reflejo) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-        if (material.reflejo < 0.5) F *= 0.7;   // terrazo: no es un espejo
-        c = mix(c, colorReflejado(o, R, tRef, triRef), F);
+    if (trazado && material.reflejo > 0.0 && F > 0.03) {
+        // reflejo de la pasada a media resolucion; a = cuanto de los 4 pixeles vecinos era superficie que refleja
+        vec4 r = texture(texReflejo, gl_FragCoord.xy / pantalla);
+        if (r.a > 0.01) c = mix(c, r.rgb / r.a, F);
     }
 
     if (material.usaEmisiva) c += texture(texEmisiva, uv).rgb * 1.5;
