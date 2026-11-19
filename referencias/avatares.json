@@ -1,0 +1,10 @@
+{
+  "_nota": "Escaneos de KIRI Engine (fotogrametria con celular). altura en metros. giro: grados en Z para que mire al frente. corte_piso: franja de abajo (fraccion de la altura cruda) donde se borran las caras horizontales del piso. brigadista: lleva el rol en la simulacion.",
+  "esqueleto": "GemeloDigital/recursos/personaje/Skeletonzombie T Avelange.fbx",
+  "avatares": [
+    { "nombre": "Alonso", "obj": "GemeloDigital/recursos/escaneos/Alonso/3DModel.obj", "altura": 1.68, "giro": 0, "corte_piso": 0.0, "brigadista": true },
+    { "nombre": "Fernando", "obj": "GemeloDigital/recursos/escaneos/Fernando/Cuerpo_limpio.obj", "altura": 1.71, "giro": 0, "corte_piso": 0.0 },
+    { "nombre": "Sanguinetti", "obj": "GemeloDigital/recursos/escaneos/Sanguinetti/3DModel.obj", "altura": 1.72, "giro": -135, "corte_piso": 0.0 },
+    { "nombre": "Charlie", "obj": "GemeloDigital/recursos/escaneos/Charlie/3DModel.obj", "altura": 1.68, "giro": 90, "corte_piso": 0.12 }
+  ]
+}

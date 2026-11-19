@@ -25,3 +25,6 @@ Imagenes referencias UNIVERSIDAD/
 
 # blender
 *.blend1
+
+# intermedios de los avatares (se regeneran con herramientas/limpiar_escaneo.py)
+GemeloDigital/recursos/avatares/*/*_limpio.blend
