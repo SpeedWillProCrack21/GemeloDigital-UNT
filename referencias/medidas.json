@@ -14,13 +14,13 @@
   },
 
   "_pasillo": "foto_11: en el fondo el pasillo es 1.6 veces mas ancho que alto (unos 6.5 m); foto_03: mas de 4.5 m a la altura de la cabina. Se usa 6.0 m",
-  "pasillo": { "ancho": 6.0, "largo": 56.0 },
+  "pasillo": { "ancho": 6.0, "largo": 57.0 },
   "_fondo": "foto_15: 4 pares de carpetas con sus pasillos piden unos 9 m",
   "fondo_ambientes": 9.0,
 
-  "_puerta": "una sola puerta por ambiente, en la esquina de la pizarra; abre hacia el pasillo (foto_03, foto_11, foto_64)",
-  "puerta": { "ancho": 1.0, "alto": 2.4, "sobreluz": 1.2, "hojas": 1 },
-  "puerta_simple": { "ancho": 0.9, "alto": 2.2 },
+  "_puerta": "una sola puerta por ambiente, doble hoja con mirillas (foto_04, medida con el zocalo de 1.2 m), en la esquina de la pizarra; cada hoja abre hacia su lado, hacia el pasillo (foto_03, foto_11)",
+  "puerta": { "ancho": 1.2, "alto": 2.1, "sobreluz": 0.9, "hojas": 2, "mirilla": [0.2, 0.13, 1.35, 1.73] },
+  "puerta_simple": { "ancho": 0.9, "alto": 2.1 },
   "ventana": { "ancho": 2.3, "alfeizar": 1.2, "alto": 2.7 },
   "ventana_alta": { "desde": 3.6, "hasta": 4.6 },
   "tarima": { "fondo": 2.2, "alto": 0.2 },
@@ -41,42 +41,42 @@
 
   "_frente": "Al entrar, la pizarra queda a la derecha: lado der -> frente 'inicio', lado izq -> frente 'fin'.",
   "ambientes": [
-    { "nombre": "Laboratorio_A", "tipo": "laboratorio", "lado": "izq", "desde": 0,  "largo": 10, "frente": "fin", "puertas": [8.85], "ancho_puerta": 1.5, "hojas": 2 },
+    { "nombre": "Laboratorio_A", "tipo": "laboratorio", "lado": "izq", "desde": 0,  "largo": 10, "frente": "fin", "puertas": [8.9] },
     { "nombre": "Sala_Profesores_1", "tipo": "oficina", "lado": "izq", "desde": 10, "largo": 10, "puertas": [8.8] },
-    { "nombre": "Laboratorio_B", "tipo": "laboratorio", "lado": "izq", "desde": 20, "largo": 16, "frente": "fin", "puertas": [14.8] },
+    { "nombre": "Laboratorio_B", "tipo": "laboratorio", "lado": "izq", "desde": 20, "largo": 16, "frente": "fin", "puertas": [14.9] },
     { "nombre": "Sala_Profesores_2", "tipo": "oficina", "lado": "izq", "desde": 36, "largo": 10, "puertas": [8.8] },
-    { "nombre": "Zona_Tecnica", "tipo": "tecnica", "lado": "izq", "desde": 46, "largo": 10, "vano": [0.8, 3.8] },
+    { "nombre": "Zona_Tecnica", "tipo": "tecnica", "lado": "izq", "desde": 46, "largo": 11, "vano": [0.8, 3.8] },
 
-    { "nombre": "Administracion", "tipo": "zona", "lado": "der", "desde": 0, "largo": 10, "bahias": 2, "puertas": [2.0, 4.8] },
-    { "nombre": "Info_1", "tipo": "aula", "lado": "der", "desde": 10, "largo": 10.5, "frente": "inicio", "puertas": [1.2], "carpetas": 48 },
-    { "nombre": "Info_2", "tipo": "aula", "lado": "der", "desde": 20.5, "largo": 10.5, "frente": "inicio", "puertas": [1.2], "carpetas": 48 },
-    { "nombre": "Info_3", "tipo": "aula", "lado": "der", "desde": 31, "largo": 13, "frente": "inicio", "puertas": [1.2], "carpetas": 70 },
-    { "nombre": "Laboratorio_C", "tipo": "laboratorio", "lado": "der", "desde": 44, "largo": 12, "frente": "inicio", "puertas": [1.2] }
+    { "nombre": "Administracion", "tipo": "zona", "lado": "der", "desde": 0, "largo": 11, "puertas": [5.2] },
+    { "nombre": "Info_1", "tipo": "aula", "lado": "der", "desde": 11, "largo": 10.5, "frente": "inicio", "puertas": [1.2], "carpetas": 48 },
+    { "nombre": "Info_2", "tipo": "aula", "lado": "der", "desde": 21.5, "largo": 10.5, "frente": "inicio", "puertas": [1.2], "carpetas": 48 },
+    { "nombre": "Info_3", "tipo": "aula", "lado": "der", "desde": 32, "largo": 13, "frente": "inicio", "puertas": [1.2], "carpetas": 70 },
+    { "nombre": "Laboratorio_C", "tipo": "laboratorio", "lado": "der", "desde": 45, "largo": 12, "frente": "inicio", "puertas": [1.2] }
   ],
 
-  "_zona_admin": "croquis_secretaria_escalera.png: secretaria junto a la entrada; pasillo que entra y gira hacia el fondo con bano de profesores a un lado y dos oficinas al otro.",
+  "_zona_admin": "croquis_secretaria_escalera.png y correcciones del grupo: se entra por una sola puerta desde el pasillo; la secretaria se abre en la esquina junto al pasillo principal; el pasillo de profesores lleva al bano (un inodoro, lavamanos y espejo, unos 8 m2) y a las dos oficinas.",
   "subambientes": [
-    { "nombre": "Secretaria", "tipo": "secretaria", "lado": "der", "d": [0.0, 9.0], "y": [0.0, 4.0] },
-    { "nombre": "Entrada_Profesores", "tipo": "paso", "lado": "der", "d": [0.0, 5.2], "y": [4.0, 5.6] },
-    { "nombre": "Pasillo_Profesores", "tipo": "paso", "lado": "der", "d": [3.8, 5.2], "y": [5.6, 10.0] },
-    { "nombre": "Bano_Profesores", "tipo": "bano", "lado": "der", "d": [0.0, 3.8], "y": [5.6, 8.0] },
-    { "nombre": "Almacen", "tipo": "deposito", "lado": "der", "d": [0.0, 3.8], "y": [8.0, 10.0] },
-    { "nombre": "Profe_1", "tipo": "oficina", "lado": "der", "d": [5.2, 9.0], "y": [4.0, 7.2] },
-    { "nombre": "Profe_2", "tipo": "oficina", "lado": "der", "d": [5.2, 9.0], "y": [7.2, 10.0] }
+    { "nombre": "Secretaria", "tipo": "secretaria", "lado": "der", "d": [0.0, 9.0], "y": [0.0, 4.3] },
+    { "nombre": "Entrada_Profesores", "tipo": "paso", "lado": "der", "d": [0.0, 5.0], "y": [4.3, 6.1] },
+    { "nombre": "Pasillo_Profesores", "tipo": "paso", "lado": "der", "d": [3.0, 5.0], "y": [6.1, 11.0] },
+    { "nombre": "Bano_Profesores", "tipo": "bano", "lado": "der", "d": [0.0, 3.0], "y": [6.1, 8.8] },
+    { "nombre": "Almacen", "tipo": "deposito", "lado": "der", "d": [0.0, 3.0], "y": [8.8, 11.0] },
+    { "nombre": "Profe_1", "tipo": "oficina", "lado": "der", "d": [5.0, 9.0], "y": [4.3, 8.0] },
+    { "nombre": "Profe_2", "tipo": "oficina", "lado": "der", "d": [5.0, 9.0], "y": [8.0, 11.0] }
   ],
   "_muros_internos": "de/a = [profundidad desde el muro del pasillo, y]; puertas medidas desde 'de'",
   "muros_internos": [
-    { "lado": "der", "de": [0.0, 4.0], "a": [9.0, 4.0], "puertas": [3.0] },
-    { "lado": "der", "de": [3.8, 5.6], "a": [3.8, 10.0], "puertas": [1.2, 3.4] },
-    { "lado": "der", "de": [0.0, 5.6], "a": [3.8, 5.6], "puertas": [] },
-    { "lado": "der", "de": [0.0, 8.0], "a": [3.8, 8.0], "puertas": [] },
-    { "lado": "der", "de": [5.2, 4.0], "a": [5.2, 10.0], "puertas": [2.4, 4.6] },
-    { "lado": "der", "de": [5.2, 7.2], "a": [9.0, 7.2], "puertas": [] }
+    { "lado": "der", "de": [0.0, 4.3], "a": [9.0, 4.3], "puertas": [0.75] },
+    { "lado": "der", "de": [3.0, 6.1], "a": [3.0, 11.0], "puertas": [1.1, 3.8] },
+    { "lado": "der", "de": [0.0, 6.1], "a": [3.0, 6.1], "puertas": [] },
+    { "lado": "der", "de": [0.0, 8.8], "a": [3.0, 8.8], "puertas": [] },
+    { "lado": "der", "de": [5.0, 4.3], "a": [5.0, 11.0], "puertas": [2.9, 5.3] },
+    { "lado": "der", "de": [5.0, 8.0], "a": [9.0, 8.0], "puertas": [] }
   ],
 
   "_cabinas": "Cuartos de madera de coordinacion y tecnicos al fondo, no llegan al techo (foto_01, foto_02, foto_03, foto_05). x_pasillo se mide desde el muro izquierdo del pasillo.",
   "cabinas": [
-    { "nombre": "Coordinacion", "lado": "izq", "d": [4.4, 8.9], "y": [50.5, 55.9], "alto": 2.7, "puerta": ["x1", 1.0] },
-    { "nombre": "Tecnicos", "x_pasillo": [1.1, 4.5], "y": [52.0, 55.9], "alto": 2.7, "puerta": ["y0", 2.4] }
+    { "nombre": "Coordinacion", "lado": "izq", "d": [4.4, 8.9], "y": [51.5, 56.9], "alto": 2.7, "puerta": ["x1", 1.0] },
+    { "nombre": "Tecnicos", "x_pasillo": [1.1, 4.5], "y": [53.0, 56.9], "alto": 2.7, "puerta": ["y0", 2.4] }
   ]
 }

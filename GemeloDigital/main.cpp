@@ -302,7 +302,8 @@ int main(int argc, char** argv) {
         return -1;
     }
     cout << "OpenGL " << glGetString(GL_VERSION) << endl;
-    glfwSwapInterval(1);
+    // en los experimentos automaticos sin sincronia vertical: con la ventana tapada el driver puede trabar el swap
+    glfwSwapInterval(escenarioAuto.empty() && autoCaptura < 0 ? 1 : 0);
 
     glfwSetFramebufferSizeCallback(ventana, alCambiarTamanio);
     glfwSetKeyCallback(ventana, alPresionarTecla);

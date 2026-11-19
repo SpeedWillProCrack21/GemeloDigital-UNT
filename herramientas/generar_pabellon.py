@@ -79,6 +79,7 @@ COLORES = {
     "Sanitario": ((0.95, 0.95, 0.97, 1), 0.2),
     "Tabique": ((0.60, 0.62, 0.60, 1), 0.5),
     "Panel": ((0.20, 0.11, 0.07, 1), 0.6),
+    "Espejo": ((0.80, 0.83, 0.85, 1), 0.02),
     "Texto": ((0.05, 0.05, 0.05, 1), 1.0),
 }
 
@@ -261,20 +262,36 @@ def ventana(nombre, horizontal, fijo, a, b, z0, z1, divisiones=2, travesano=None
     marco("Marco_" + nombre, horizontal, fijo, a, b, z0, z1, divisiones, travesano)
 
 
-def hojas(nombre, horizontal, fijo, c, ancho, alto, lado, n):
-    """n hojas de puerta abiertas 90 grados hacia 'lado' (+1/-1 sobre la normal del muro)"""
+def hojas(nombre, horizontal, fijo, c, ancho, alto, lado, n, mirilla=None):
+    """n hojas abiertas 90 grados hacia 'lado' (+1/-1 sobre la normal del muro); cada una gira en su
+    marco, como las puertas dobles de los salones (foto_04). mirilla = (desde la bisagra, ancho, z0, z1)"""
     w = ancho / n
     g = 0.045
+    d0 = fijo + lado * T / 2
     for k in range(n):
         bisagra = c - ancho / 2 if k == 0 else c + ancho / 2
         u0, u1 = (bisagra, bisagra + g) if k == 0 else (bisagra - g, bisagra)
-        d0 = fijo + lado * T / 2
-        d1 = d0 + lado * w
         nom = "Puerta_%s_%d" % (nombre, k + 1)
-        if horizontal:
-            bloque(nom, u0, d0, 0.0, u1, d1, alto, "Puerta")
-        else:
-            bloque(nom, d0, u0, 0.0, d1, u1, alto, "Puerta")
+        # tramos de la hoja en (distancia al muro, altura); la mirilla queda como hueco con vidrio
+        tramos = [(0.0, w, 0.0, alto)]
+        if mirilla:
+            a, mw, z0, z1 = mirilla
+            tramos = [(0.0, a, 0.0, alto), (a + mw, w, 0.0, alto), (a, a + mw, 0.0, z0), (a, a + mw, z1, alto)]
+        bm = bmesh.new()
+        for t0, t1, z0_, z1_ in tramos:
+            p0, p1 = d0 + lado * t0, d0 + lado * t1
+            if horizontal:
+                caja(bm, u0, p0, z0_, u1, p1, z1_)
+            else:
+                caja(bm, p0, u0, z0_, p1, u1, z1_)
+        objeto(nom, malla(nom, bm, ["Puerta"]))
+        if mirilla:
+            p0, p1 = d0 + lado * a, d0 + lado * (a + mw)
+            e = 0.015
+            if horizontal:
+                bloque("Vidrio_Mirilla_%s_%d" % (nombre, k + 1), u0 + e, p0, z0, u1 - e, p1, z1, "Vidrio")
+            else:
+                bloque("Vidrio_Mirilla_%s_%d" % (nombre, k + 1), p0, u0 + e, z0, p1, u1 - e, z1, "Vidrio")
 
 
 def vano_puerta(nombre, horizontal, fijo, ini, c, tipo, lado, ambiente, ancho=None, n_hojas=None):
@@ -285,7 +302,8 @@ def vano_puerta(nombre, horizontal, fijo, ini, c, tipo, lado, ambiente, ancho=No
     # el sobreluz no debe tocar la ventana alta: cortes que se tocan rompen el booleano exacto
     tope = min(alto + (PUERTA["sobreluz"] if grande else 0.0), VALTA["desde"] - 0.15)
     a, b = ini + c - ancho / 2, ini + c + ancho / 2
-    hojas(nombre, horizontal, fijo, ini + c, ancho, alto, lado, n_hojas or (PUERTA["hojas"] if grande else 1))
+    hojas(nombre, horizontal, fijo, ini + c, ancho, alto, lado, n_hojas or (PUERTA["hojas"] if grande else 1),
+          PUERTA.get("mirilla") if grande else None)
     if grande:
         ventana("Sobreluz_" + nombre, horizontal, fijo, a, b, alto, tope, 2)
     px, py = (ini + c, fijo) if horizontal else (fijo, ini + c)
@@ -358,6 +376,12 @@ def m_inodoro(bm):
     caja(bm, -0.2, -0.38, 0.42, 0.2, -0.22, 0.8, 0)
 
 
+def m_lavamanos(bm):
+    # pedestal y lavatorio; mira hacia +Y
+    caja(bm, -0.09, -0.09, 0.0, 0.09, 0.09, 0.78, 0)
+    caja(bm, -0.27, -0.2, 0.78, 0.27, 0.2, 0.88, 0)
+
+
 def mirar(dx, dy):
     # angulo en Z para que +Y local apunte a (dx, dy)
     return math.atan2(-dx, dy)
@@ -373,6 +397,7 @@ def poner(nombre, tipo, x, y, rot=0.0, z=0.0):
         "luminaria": (m_luminaria, ["Luminaria"]),
         "proyector": (m_proyector, ["Metal"]),
         "inodoro": (m_inodoro, ["Sanitario"]),
+        "lavamanos": (m_lavamanos, ["Sanitario"]),
     }
     f, mats = fabricas[tipo]
     return objeto(nombre, malla_compartida(tipo, f, mats), (x, y, z), rot)
@@ -462,11 +487,10 @@ def frente_aula(nom, s, xi0, xi1, yi0, yi1, frente, con_tarima):
 def amoblar_oficina(nom, xi0, xi1, yi0, yi1, tipo):
     xm, ym = (xi0 + xi1) / 2, (yi0 + yi1) / 2
     if tipo == "bano":
-        n = max(1, int((xi1 - xi0) / 1.0))
-        for k in range(n):
-            x = xi0 + 0.5 + k * 1.0
-            poner("Inodoro_%s_%d" % (nom, k + 1), "inodoro", x, yi1 - 0.45, mirar(0, -1))
-            bloque("Tabique_%s_%d" % (nom, k + 1), x + 0.48, yi1 - 1.5, 0.0, x + 0.52, yi1, 2.0, "Tabique")
+        # bano de profesores: un inodoro, un lavamanos y su espejo
+        poner("Inodoro_" + nom, "inodoro", xi0 + 0.45, yi0 + 0.6, mirar(1, 0))
+        poner("Lavamanos_" + nom, "lavamanos", xm, yi1 - 0.25, mirar(0, -1))
+        bloque("Espejo_" + nom, xm - 0.3, yi1 - 0.02, 1.2, xm + 0.3, yi1, 1.9, "Espejo")
         return
     if tipo == "paso":
         return
@@ -521,6 +545,16 @@ def ambiente(R):
     y0, y1 = R["desde"], R["desde"] + R["largo"]
     nb = R.get("bahias", max(1, int(round(R["largo"] / G["vano_columnas"]))))
     ys = [y0 + R["largo"] * k / nb for k in range(nb + 1)]
+    # una columna nunca cae dentro de un vano: se corre al borde mas cercano de la puerta
+    ancho_p = R.get("ancho_puerta") or (PUERTA["ancho"] if tipo in CON_PUERTA_GRANDE else PSIMPLE["ancho"])
+    vanos_y = [(y0 + p - ancho_p / 2, y0 + p + ancho_p / 2) for p in R.get("puertas", [])]
+    if "vano" in R:
+        vanos_y.append((y0 + R["vano"][0], y0 + R["vano"][1]))
+    holgura = G["columna"] / 2 + 0.05
+    for k in range(1, nb):
+        for a, b in vanos_y:
+            if a - holgura < ys[k] < b + holgura:
+                ys[k] = a - holgura if ys[k] - a < b - ys[k] else b + holgura
     bahias = list(zip(ys[:-1], ys[1:]))
     hacia_pasillo = -s        # las puertas abren hacia el pasillo (foto_03, foto_11)
 
@@ -823,6 +857,16 @@ def renders(carpeta):
     sc.render.filepath = os.path.join(carpeta, "pabellon_planta.jpg")
     bpy.ops.render.render(write_still=True)
 
+    # planta de cerca de la zona de secretaria
+    adm = next((R for R in M["ambientes"] if R["tipo"] == "zona"), None)
+    if adm:
+        s = -1 if adm["lado"] == "izq" else 1
+        sc.render.resolution_x, sc.render.resolution_y = 1600, 1200
+        sc.camera = camara("Cam_Admin", (s * (A / 2 + F / 2), adm["desde"] + adm["largo"] / 2, 30), (0, 0, math.pi / 2),
+                           orto=max(adm["largo"], F) + 3)
+        sc.render.filepath = os.path.join(carpeta, "pabellon_secretaria.jpg")
+        bpy.ops.render.render(write_still=True)
+
     for ob in sc.objects:
         if ob.name.startswith("Rotulo_"):
             ob.hide_render = True
@@ -832,6 +876,22 @@ def renders(carpeta):
     sc.camera = camara("Cam_Pasillo", (-0.8, 1.2, 1.65), (math.radians(88), 0, math.radians(-4)), lente=18)
     sc.render.filepath = os.path.join(carpeta, "pabellon_pasillo.jpg")
     bpy.ops.render.render(write_still=True)
+
+    # puerta del primer aula vista desde el pasillo
+    aula = next((R for R in M["ambientes"] if R["tipo"] == "aula"), None)
+    if aula and aula.get("puertas"):
+        s = -1 if aula["lado"] == "izq" else 1
+        sc.camera = camara("Cam_Puerta", (-s * 0.5, aula["desde"] + aula["puertas"][0] - 0.6, 1.6),
+                           (math.radians(90), 0, -s * math.pi / 2), lente=22)
+        sc.render.filepath = os.path.join(carpeta, "pabellon_puerta.jpg")
+        bpy.ops.render.render(write_still=True)
+
+    # pasillo de profesores, mirando hacia la entrada de la zona
+    pp = next((r for r in M.get("subambientes", []) if r["nombre"] == "Pasillo_Profesores"), None)
+    if pp:
+        sc.camera = camara("Cam_Profes", (sum(pp["x"]) / 2, pp["y"][1] - 0.4, 1.6), (math.radians(88), 0, math.pi), lente=14)
+        sc.render.filepath = os.path.join(carpeta, "pabellon_profesores.jpg")
+        bpy.ops.render.render(write_still=True)
 
     # mitad del pasillo mirando al fondo (cabinas de madera)
     sc.camera = camara("Cam_Fondo", (1.2, L - 22, 1.65), (math.radians(88), 0, math.radians(3)), lente=18)
