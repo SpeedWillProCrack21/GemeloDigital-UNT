@@ -8,6 +8,7 @@
 #include "Selector.h"
 #include "Gizmo.h"
 #include "InspectorVertices.h"
+#include "TrazadoRayos.h"
 #include <direct.h>
 
 int ancho = 1280, alto = 720;
@@ -19,6 +20,7 @@ ModeloAnimado personaje;
 Sombras sombras;
 Particulas particulas;
 Lineas lineas;
+BVH bvh;
 
 vector<Camara*> camaras;
 int camActual = 0;
@@ -33,6 +35,8 @@ glm::vec3 ultimoPunto(0, 0, -20);
 glm::vec3 golpeRayo;
 
 bool verGrilla = false, verRutas = true, verNormales = false, verFrustum = false, verEstados = true, verSombras = true;
+int modoTrazado = 1;      // K: 0 sin rayos, 1 normal (2 sombras + reflejo), 2 calidad (4 sombras + reflejo)
+float fpsActual = 0;
 bool arrastrando = false;
 bool pedirCaptura = false;
 int autoCaptura = -1;     // con --capturas: camara que toca guardar
@@ -50,7 +54,7 @@ void ayuda() {
     cout << " B barrera en el ultimo punto | C comparar rutas | M estado | ESPACIO pausa" << endl;
     cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
     cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
-    cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras" << endl;
+    cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras, K ray tracing" << endl;
     cout << " F12 guardar captura en capturas/" << endl;
     cout << "----------------------------------------------------------------------" << endl;
 }
@@ -59,12 +63,13 @@ void ayuda() {
 bool sinTecho() { return camaras[camActual]->getPosicion().y > escena.ALTURA_TECHO + 0.3f; }
 
 void actualizarTitulo(GLFWwindow* w, float fps) {
+    fpsActual = fps;
     Camara* c = camaras[camActual];
     char buf[256];
-    snprintf(buf, sizeof(buf), "Gemelo Digital | %s %s | %s t=%.1fs | evacuados %d/%d | atrapados %d | %.0f fps%s",
+    snprintf(buf, sizeof(buf), "Gemelo Digital | %s %s | %s t=%.1fs | evacuados %d/%d | atrapados %d | %.0f fps%s%s",
              c->nombre.c_str(), c->ortografica ? "[orto]" : "[persp]",
              sim.escenario ? sim.escenario->nombre.c_str() : "Normal", sim.tEscenario,
-             sim.contar(EVACUADO), (int)sim.agentes.size(), sim.contar(ATRAPADO), fps, sim.pausa ? " | PAUSA" : "");
+             sim.contar(EVACUADO), (int)sim.agentes.size(), sim.contar(ATRAPADO), fps, modoTrazado == 2 ? " | RT calidad" : (modoTrazado == 1 ? " | RT" : ""), sim.pausa ? " | PAUSA" : "");
     glfwSetWindowTitle(w, buf);
 }
 
@@ -134,6 +139,7 @@ void aplicarGizmo(float signo) {
     if (!objSel) { cout << "Selecciona un objeto con clic" << endl; return; }
     gizmo.aplicar(objSel, signo);
     if (objSel->obstaculo) sim.reconstruirMapa();   // el obstaculo cambio: rutas nuevas
+    bvh.construir(escena.objetos);                  // y los rayos tienen que verlo donde quedo
 }
 
 void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
@@ -176,6 +182,7 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
         case GLFW_KEY_B:
             seleccionarObjeto(escena.agregarBarrera(ultimoPunto));
             sim.reconstruirMapa();
+            bvh.construir(escena.objetos);
             cout << "Barrera en (" << ultimoPunto.x << ", " << ultimoPunto.z << "), rutas recalculadas" << endl;
             break;
 
@@ -194,6 +201,13 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
         case GLFW_KEY_F: if (soloPress) verFrustum = !verFrustum; break;
         case GLFW_KEY_O: if (soloPress) verEstados = !verEstados; break;
         case GLFW_KEY_J: if (soloPress) verSombras = !verSombras; break;
+        case GLFW_KEY_K:
+            if (soloPress) {
+                modoTrazado = (modoTrazado + 1) % 3;
+                const char* nombres[3] = { "desactivado", "normal (2 sombras + reflejo)", "calidad (4 sombras + reflejo)" };
+                cout << "Ray tracing " << nombres[modoTrazado] << endl;
+            }
+            break;
         case GLFW_KEY_F12: if (soloPress) pedirCaptura = true; break;
     }
 }
@@ -251,7 +265,7 @@ void guardarCaptura() {
     ofstream f(ruta, ios::binary);
     f.write((char*)cab, 54);
     f.write((char*)px.data(), px.size());
-    cout << "Captura: " << ruta << endl;
+    cout << "Captura: " << ruta << " (" << (int)fpsActual << " fps, " << ancho << "x" << alto << (modoTrazado == 2 ? ", ray tracing calidad" : (modoTrazado == 1 ? ", ray tracing" : "")) << ")" << endl;
 }
 
 // misma curva de tonos y gamma que el shader, para que el fondo coincida con la niebla
@@ -280,6 +294,8 @@ int main(int argc, char** argv) {
         if (a == "--capturas") autoCaptura = 0;
         else if (a == "--escenario" && i + 1 < argc) escenarioAuto = argv[++i];
         else if (a == "--duracion" && i + 1 < argc) duracionAuto = atof(argv[++i]);
+        else if (a == "--sin-trazado") modoTrazado = 0;
+        else if (a == "--calidad") modoTrazado = 2;
     }
     if (!glfwInit()) {
         cout << "No se pudo iniciar GLFW" << endl;
@@ -321,6 +337,7 @@ int main(int argc, char** argv) {
 
     cout << "Cargando pabellon y personaje..." << endl;
     if (!escena.construir()) return -1;
+    bvh.construir(escena.objetos);
     if (!cargarPersonaje()) return -1;
 
     sombras.iniciar(4096);
@@ -348,6 +365,8 @@ int main(int argc, char** argv) {
     shEscena.setInt("texRugosidad", 2);
     shEscena.setInt("texEmisiva", 3);
     shEscena.setInt("texPiso", 5);
+    shEscena.setInt("bvhNodos", 6);
+    shEscena.setInt("bvhTris", 7);
     shEscena.setFloat("alturaHumo", escena.ALTURA_TECHO);
     shEscena.setFloat("resalte", 0.0f);
 
@@ -378,7 +397,7 @@ int main(int argc, char** argv) {
         }
 
         // --capturas: deja correr 3 s la simulacion y guarda una imagen por camara
-        if (autoCaptura >= 0 && ahora - inicioBucle > 3.0 + autoCaptura * 0.5) {
+        if (autoCaptura >= 0 && ahora - inicioBucle > 3.0 + autoCaptura * 1.5) {
             camActual = autoCaptura;
             pedirCaptura = true;
         }
@@ -432,11 +451,23 @@ int main(int argc, char** argv) {
         shEscena.setFloat("corteY", desdeArriba ? escena.ALTURA_TECHO : 1e9f);
         shEscena.setInt("conHuesos", 0);
         sombras.enlazar(shEscena);
+        bvh.enlazar();
+        shEscena.setInt("trazado", modoTrazado > 0);
+        shEscena.setInt("sombrasTrazadas", modoTrazado == 2 ? 4 : 2);
         escena.enviarLuces(shEscena);
         if (!verSombras) shEscena.setInt("luzConSombra", -1);
 
         lineas.limpiar();
+        // pasada previa de profundidad: despues el shader con rayos corre una sola vez por pixel visible
+        // (sin ella, cada muro tapado por otro tambien lanzaba sus rayos)
+        shEscena.setInt("soloProfundidad", 1);
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+        escena.dibujar(shEscena, desdeArriba, NULL);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        shEscena.setInt("soloProfundidad", 0);
+        glDepthFunc(GL_LEQUAL);
         escena.dibujar(shEscena, desdeArriba, objSel);
+        glDepthFunc(GL_LESS);
         shEscena.setFloat("corteY", 1e9f);
         sim.dibujar(shEscena, escena.getCubo(), lineas, verGrilla, verRutas, verEstados);
         shEscena.setFloat("corteY", desdeArriba ? escena.ALTURA_TECHO : 1e9f);
@@ -476,6 +507,7 @@ int main(int argc, char** argv) {
     sombras.liberar();
     particulas.liberar();
     lineas.liberar();
+    bvh.liberar();
     for (Camara* c : camaras) delete c;
     glfwTerminate();
     return 0;

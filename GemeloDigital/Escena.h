@@ -107,7 +107,10 @@ private:
                 glm::vec3 c(0);
                 size_t n = min(paso, v.size() - i);
                 for (size_t k = i; k < i + n; k++) c += v[k];
-                lampara(c / (float)n, 0.15f + 0.04f * n);
+                c /= (float)n;
+                // bajo las vigas: si cae dentro de una, todos sus rayos de sombra chocarian con ella
+                c.y = min(c.y, ALTURA_TECHO - 0.1f);
+                lampara(c, 0.15f + 0.04f * n);
             }
         }
         // emergencia: en la escalera y cada 12 m en los muros del pasillo, alternando lados
@@ -163,9 +166,12 @@ public:
         Material* terrazo = crearMaterial("piso_terrazo", 0.8f);   // la textura cubre 2x2 baldosas de 0.4 m
         terrazo->brillo = 64.0f;     // terrazo pulido
         terrazo->especular = 0.45f;
+        terrazo->reflejo = 0.04f;    // F0 de una piedra pulida
         for (Objeto* o : objetos) {
             if (o->material->nombre == "Piso") o->material = terrazo;
             if (o->material->nombre == "Luminaria") o->obstaculo = false;
+            if (o->material->nombre == "Espejo") o->material->reflejo = 0.9f;
+            if (o->material->nombre == "Vidrio") o->material->reflejo = 0.08f;
         }
 
         matBarrera = new Material("barrera", glm::vec3(0.8f, 0.2f, 0.15f));

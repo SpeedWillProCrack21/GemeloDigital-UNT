@@ -9,7 +9,7 @@ El .exe debe correr desde la carpeta del proyecto (lee `shaders/` y `recursos/`)
 | Librería | Uso | Por qué |
 |---|---|---|
 | GLFW 3.4 | ventana, teclado, ratón | crear el contexto OpenGL 3.3 Core |
-| GLAD (gl 3.3 core) | carga de funciones OpenGL | en Windows las funciones >1.1 se cargan en tiempo de ejecución |
+| GLAD (gl 3.3 core) | carga de funciones OpenGL (incluye `samplerBuffer` para la BVH) | en Windows las funciones >1.1 se cargan en tiempo de ejecución |
 | GLM 1.0.1 | vectores, matrices, cuaterniones | mismas convenciones que GLSL |
 | cgltf | leer archivos glTF | el pabellón se exporta de Blender en glTF; un solo .h, sin instalar nada |
 | ufbx | leer archivos FBX | personaje y animaciones de Mixamo (esqueleto, pesos, curvas) |
@@ -68,6 +68,37 @@ Simplificaciones del pabellón:
   (puerta al pasillo y puerta al pasillo de profesores, que también sale al pasillo) y el paso a cada lado de la
   cabina de técnicos al fondo.
 - Las puertas se modelan abiertas hacia el pasillo, como en las fotos; las hojas son obstáculos en el pasillo.
+
+## Ray tracing propio (GLSL)
+`TrazadoRayos.h` arma una BVH con los triángulos fijos del pabellón en coordenadas de mundo (división por la mediana
+de los centroides en el eje más largo, hojas de hasta 4 triángulos). Los triángulos de más de 2.5 m (muros, piso,
+losa) se parten antes por el punto medio del lado más largo, para que las cajas queden ajustadas. La BVH se sube a la
+GPU en dos `samplerBuffer` y el shader la recorre con una pila: prueba de losas contra las cajas, Möller–Trumbore
+contra los triángulos (la misma matemática del selector), visitando primero la caja hija que el rayo cruza antes.
+
+Por píxel se lanzan:
+- rayos de sombra hacia las 2 (o 4) luces que más llegan a ese punto; solo chocan con muros, zócalos y tabiques, así
+  la luz de un ambiente ya no atraviesa las paredes. Con rayos activos solo cuentan las luces trazadas;
+- un rayo de reflejo en el terrazo pulido, el espejo y los vidrios, mezclado con Fresnel de Schlick
+  `F = F0 + (1 − F0)(1 − N·V)^5` (terrazo F0 = 0.04, vidrio 0.08, espejo 0.9).
+
+`K` cambia entre sin rayos, normal (2 sombras + reflejo) y calidad (4 sombras + reflejo). `--sin-trazado` y
+`--calidad` lo fijan desde la línea de comandos. Rendimiento medido a 1280×720 en GTX 1660 Super:
+
+| Modo | fps |
+|---|---|
+| Sin rayos | 159 a 177 |
+| Normal | 23 a 33 |
+| Calidad | 11 a 17 |
+
+Decisiones medidas al optimizar: una pasada previa de profundidad deja que los rayos se lancen una sola vez por
+píxel visible; los arreglos locales de 32 luces y varias llamadas a `trazar()` (cada una copia el recorrido en el
+programa) agotaban los registros de la GPU: con variables sueltas y una sola llamada dentro de un bucle se pasó de 4
+a más de 20 fps.
+
+Simplificaciones: la BVH solo tiene la geometría fija (las personas no se ven en los reflejos ni tapan luces; sus
+sombras las da el mapa de sombras); cada ambiente es una luz puntual, por eso puertas, columnas y vigas no tapan esa
+luz (con los fluorescentes repartidos del techo real esas sombras casi no existen); el reflejo se ilumina sin sombras.
 
 ## Controles
 Tecla `H` dentro del programa. `F12` guarda una captura en `capturas/`.

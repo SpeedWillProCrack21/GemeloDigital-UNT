@@ -28,7 +28,7 @@ Folders =
 IncludeVersionInfo = 0
 SupportXPThemes = 0
 CompilerSet = 0
-UnitCount = 24
+UnitCount = 25
 Bins = 
 ResourceCommand = 
 UsePrecompiledHeader = 0
@@ -45,45 +45,6 @@ UseUTF8 = 1
 
 
 [Unit1]
-FileName = Material.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit2]
-FileName = InspectorVertices.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit3]
-FileName = ufbx.c
-CompileCpp = 0
-Folder = 
-Compile = 1
-Link = 1
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit4]
 FileName = Metricas.h
 CompileCpp = 1
 Folder = 
@@ -96,8 +57,8 @@ FileEncoding = PROJECT
 RealEncoding = ASCII
 
 
-[Unit5]
-FileName = Gizmo.h
+[Unit2]
+FileName = Shader.h
 CompileCpp = 1
 Folder = 
 Compile = 0
@@ -109,7 +70,33 @@ FileEncoding = PROJECT
 RealEncoding = ASCII
 
 
-[Unit6]
+[Unit3]
+FileName = Simulacion.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit4]
+FileName = InspectorVertices.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit5]
 FileName = Objeto.h
 CompileCpp = 1
 Folder = 
@@ -122,8 +109,21 @@ FileEncoding = PROJECT
 RealEncoding = ASCII
 
 
+[Unit6]
+FileName = Malla.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
 [Unit7]
-FileName = Modelo.h
+FileName = Particulas.h
 CompileCpp = 1
 Folder = 
 Compile = 0
@@ -136,7 +136,7 @@ RealEncoding = ASCII
 
 
 [Unit8]
-FileName = ModeloAnimado.h
+FileName = Navegacion.h
 CompileCpp = 1
 Folder = 
 Compile = 0
@@ -149,16 +149,16 @@ RealEncoding = ASCII
 
 
 [Unit9]
-FileName = main.cpp
+FileName = Gizmo.h
 CompileCpp = 1
 Folder = 
-Compile = 1
-Link = 1
+Compile = 0
+Link = 0
 Priority = 1000
 OverrideBuildCmd = 0
 BuildCmd = 
 FileEncoding = PROJECT
-RealEncoding = UTF-8
+RealEncoding = ASCII
 
 
 [Unit10]
@@ -175,7 +175,7 @@ RealEncoding = ASCII
 
 
 [Unit11]
-FileName = Malla.h
+FileName = Material.h
 CompileCpp = 1
 Folder = 
 Compile = 0
@@ -188,123 +188,6 @@ RealEncoding = ASCII
 
 
 [Unit12]
-FileName = Escenario.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit13]
-FileName = Simulacion.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit14]
-FileName = Particulas.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit15]
-FileName = Shader.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit16]
-FileName = Lineas.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit17]
-FileName = Escena.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit18]
-FileName = Luz.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit19]
-FileName = Camara.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = UTF-8
-
-
-[Unit20]
-FileName = Sombras.h
-CompileCpp = 1
-Folder = 
-Compile = 0
-Link = 0
-Priority = 1000
-OverrideBuildCmd = 0
-BuildCmd = 
-FileEncoding = PROJECT
-RealEncoding = ASCII
-
-
-[Unit21]
 FileName = Agente.h
 CompileCpp = 1
 Folder = 
@@ -317,8 +200,8 @@ FileEncoding = PROJECT
 RealEncoding = UTF-8
 
 
-[Unit22]
-FileName = Navegacion.h
+[Unit13]
+FileName = Escena.h
 CompileCpp = 1
 Folder = 
 Compile = 0
@@ -330,7 +213,98 @@ FileEncoding = PROJECT
 RealEncoding = ASCII
 
 
-[Unit23]
+[Unit14]
+FileName = Luz.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit15]
+FileName = Escenario.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit16]
+FileName = ModeloAnimado.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit17]
+FileName = main.cpp
+CompileCpp = 1
+Folder = 
+Compile = 1
+Link = 1
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = UTF-8
+
+
+[Unit18]
+FileName = Camara.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = UTF-8
+
+
+[Unit19]
+FileName = ufbx.c
+CompileCpp = 0
+Folder = 
+Compile = 1
+Link = 1
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit20]
+FileName = Modelo.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit21]
 FileName = glad.c
 CompileCpp = 0
 Folder = 
@@ -343,8 +317,47 @@ FileEncoding = PROJECT
 RealEncoding = ASCII
 
 
-[Unit24]
+[Unit22]
 FileName = Textura.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit23]
+FileName = Lineas.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit24]
+FileName = Sombras.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit25]
+FileName = TrazadoRayos.h
 CompileCpp = 1
 Folder = 
 Compile = 0

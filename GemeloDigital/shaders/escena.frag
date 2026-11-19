@@ -17,6 +17,7 @@ struct Material {
     float emisivo;
     float triplanar;
     float opacidad;
+    float reflejo;
     bool usaColor, usaNormal, usaRugosidad, usaEmisiva;
     bool usaPiso;        // en triplanar: otra textura para lo que mira hacia arriba
 };
@@ -45,6 +46,106 @@ uniform vec3 colorNiebla;
 uniform float alturaHumo;
 uniform float corteY;            // lo que queda mas arriba no se dibuja (para ver sin techo)
 uniform float resalte;           // objeto seleccionado
+
+// ray tracing: BVH de los triangulos fijos (TrazadoRayos.h)
+uniform samplerBuffer bvhNodos;  // 2 texeles por nodo: (min, primero|derecho) (max, cuenta)
+uniform samplerBuffer bvhTris;   // 3 texeles por triangulo: (v0, r) (e1, g) (e2, b)
+uniform bool trazado;
+uniform int sombrasTrazadas;     // cuantas de las 4 luces mas fuertes llevan rayo de sombra
+uniform bool soloProfundidad;  // pasada previa: solo llena el z-buffer
+
+// rayo contra caja alineada (metodo de las losas): t de entrada, o 1e30 si no la toca antes de tMax
+float rayoCaja(vec3 o, vec3 inv, vec3 mn, vec3 mx, float tMax) {
+    vec3 t0 = (mn - o) * inv, t1 = (mx - o) * inv;
+    vec3 a = min(t0, t1), b = max(t0, t1);
+    float tEntra = max(max(a.x, a.y), max(a.z, 0.0)), tSale = min(min(b.x, b.y), b.z);
+    return (tSale >= tEntra && tEntra < tMax) ? tEntra : 1e30;
+}
+
+float cajaNodo(int i, vec3 o, vec3 inv, float tMax) {
+    return rayoCaja(o, inv, texelFetch(bvhNodos, 2 * i).xyz, texelFetch(bvhNodos, 2 * i + 1).xyz, tMax);
+}
+
+// Moller-Trumbore: resuelve o + t*d = v0 + u*e1 + v*e2 con la regla de Cramer
+float rayoTriangulo(vec3 o, vec3 d, vec3 v0, vec3 e1, vec3 e2) {
+    vec3 p = cross(d, e2);
+    float det = dot(e1, p);
+    if (abs(det) < 1e-8) return -1.0;
+    float inv = 1.0 / det;
+    vec3 s = o - v0;
+    float u = dot(s, p) * inv;
+    if (u < 0.0 || u > 1.0) return -1.0;
+    vec3 q = cross(s, e1);
+    float v = dot(d, q) * inv;
+    if (v < 0.0 || u + v > 1.0) return -1.0;
+    return dot(e2, q) * inv;
+}
+
+// Recorre la BVH con una pila, primero la caja hija que el rayo atraviesa antes; una caja que
+// empieza mas lejos que el choque ya encontrado se descarta entera. Con 'cualquiera' corta en el
+// primer choque (rayo de sombra); si no, busca el mas cercano (reflejo) y devuelve en 'tri' cual fue.
+float trazar(vec3 o, vec3 d, float tMax, bool cualquiera, out int tri) {
+    vec3 inv = 1.0 / d;
+    int pila[24];
+    float entra[24];
+    int n = 0;
+    float t = tMax;
+    tri = -1;
+    float e0 = cajaNodo(0, o, inv, t);
+    if (e0 < t) { pila[0] = 0; entra[0] = e0; n = 1; }
+    while (n > 0) {
+        n--;
+        if (entra[n] >= t) continue;
+        int i = pila[n];
+        vec4 a = texelFetch(bvhNodos, 2 * i);
+        int cuenta = int(texelFetch(bvhNodos, 2 * i + 1).w);
+        if (cuenta > 0) {
+            int primero = int(a.w);
+            for (int k = primero; k < primero + cuenta; k++) {
+                vec4 v0 = texelFetch(bvhTris, 3 * k);
+                if (cualquiera && v0.w < 0.0) continue;   // columna o viga: no tapa la luz
+                float h = rayoTriangulo(o, d, v0.xyz, texelFetch(bvhTris, 3 * k + 1).xyz, texelFetch(bvhTris, 3 * k + 2).xyz);
+                if (h > 0.001 && h < t) {
+                    t = h;
+                    tri = k;
+                    if (cualquiera) return t;
+                }
+            }
+        } else {
+            int cerca = i + 1, lejos = int(a.w);
+            float ec = cajaNodo(cerca, o, inv, t), el = cajaNodo(lejos, o, inv, t);
+            if (ec > el) {
+                int x = cerca; cerca = lejos; lejos = x;
+                float y = ec; ec = el; el = y;
+            }
+            // el mas cercano queda arriba de la pila para salir primero
+            if (el < t && n < 24) { pila[n] = lejos; entra[n] = el; n++; }
+            if (ec < t && n < 24) { pila[n] = cerca; entra[n] = ec; n++; }
+        }
+    }
+    return t;
+}
+
+// color de lo que se ve en el reflejo: difuso simple en el punto de choque (sin sombras)
+vec3 colorReflejado(vec3 o, vec3 R, float t, int k) {
+    if (k < 0) return colorNiebla;
+    vec4 a = texelFetch(bvhTris, 3 * k), b = texelFetch(bvhTris, 3 * k + 1), c = texelFetch(bvhTris, 3 * k + 2);
+    vec3 alb = vec3(abs(a.w), b.w, c.w);
+    vec3 n = normalize(cross(b.xyz, c.xyz));
+    if (dot(n, R) > 0.0) n = -n;
+    vec3 p = o + R * t;
+    vec3 luz = vec3(ambiente);
+    for (int i = 0; i < numLuces; i++) {
+        if (luces[i].tipo == 0) {
+            luz += luces[i].color * max(dot(n, -luces[i].direccion), 0.0);
+        } else {
+            vec3 h = luces[i].posicion - p;
+            float d = length(h);
+            luz += luces[i].color * max(dot(n, h / d), 0.0) / (luces[i].kc + luces[i].kl * d + luces[i].kq * d * d);
+        }
+    }
+    return alb * luz;
+}
 
 // Proyeccion triplanar: la textura se proyecta por los tres ejes del mundo y se
 // mezcla segun hacia donde mira la superficie. Sirve para mallas sin buenas UV.
@@ -125,6 +226,7 @@ vec3 tonos(vec3 c) {
 
 void main() {
     if (posMundo.y > corteY) discard;
+    if (soloProfundidad) { fragColor = vec4(0.0); return; }
 
     vec3 N = normalize(normal);
     if (!gl_FrontFacing) N = -N;
@@ -153,10 +255,62 @@ void main() {
     // ambiente hemisferico: algo mas de luz desde arriba que desde abajo
     vec3 c = ambiente * base * mix(vec3(0.55, 0.52, 0.5), vec3(1.0), N.y * 0.5 + 0.5);
 
+    // Sombra trazada solo para las 4 luces que mas llegan a este punto: asi la luz de un ambiente ya no
+    // atraviesa los muros hacia el de al lado. Se eligen con variables sueltas y no con un arreglo de 32,
+    // porque un arreglo grande no cabe en los registros de la GPU y el shader se vuelve 4 veces mas lento.
+    int m0 = -1, m1 = -1, m2 = -1, m3 = -1;
+    float p0 = 1e-4, p1 = 1e-4, p2 = 1e-4, p3 = 1e-4;
+    if (trazado)
+        for (int i = 0; i < numLuces; i++) {
+            if (luces[i].tipo == 0) continue;
+            vec3 h = luces[i].posicion - posMundo;
+            float d = length(h);
+            float w = dot(luces[i].color, vec3(0.3, 0.6, 0.1)) * max(dot(N, h / d), 0.0)
+                    / (luces[i].kc + luces[i].kl * d + luces[i].kq * d * d);
+            if (w <= p3) continue;
+            if (w > p0) { m3 = m2; p3 = p2; m2 = m1; p2 = p1; m1 = m0; p1 = p0; m0 = i; p0 = w; }
+            else if (w > p1) { m3 = m2; p3 = p2; m2 = m1; p2 = p1; m1 = i; p1 = w; }
+            else if (w > p2) { m3 = m2; p3 = p2; m2 = i; p2 = w; }
+            else { m3 = i; p3 = w; }
+        }
+    // Un solo recorrido de la BVH en todo el shader: las vueltas 0 a 3 son rayos de sombra hacia esas luces
+    // y la 4 es el rayo de reflejo. Cada llamada a trazar() copia el recorrido entero en el programa de la
+    // GPU, y con varias copias se acaban los registros (medido: de 4 a mas de 20 cuadros por segundo).
+    int tapadas = 0;          // bit r encendido = la luz r-esima no llega
+    float tRef = 0.0;
+    int triRef = -1;
+    bool conReflejo = trazado && material.reflejo > 0.0;
+    vec3 R = reflect(-V, N);
+    vec3 o = posMundo + N * 0.02;
+    for (int r = 0; r < 5; r++) {
+        int m = r == 0 ? m0 : (r == 1 ? m1 : (r == 2 ? m2 : m3));
+        if (r < 4 && (m < 0 || r >= sombrasTrazadas)) continue;
+        if (r == 4 && !conReflejo) break;
+        vec3 h = r < 4 ? luces[m].posicion - posMundo : R;
+        float d = r < 4 ? length(h) : 40.0;
+        int k;
+        float t = trazar(o, r < 4 ? h / d : R, r < 4 ? d - 0.05 : d, r < 4, k);
+        if (r < 4) { if (t < d - 0.05) tapadas |= 1 << r; }
+        else { tRef = t; triRef = k; }
+    }
+
     for (int i = 0; i < numLuces; i++) {
         vec3 aporte = blinnPhong(luces[i], N, V, base, ks);
         if (i == luzConSombra) aporte *= sombra(N, normalize(-luces[i].direccion));
+        // con rayos solo cuentan las luces cuya sombra se trazo: una luz sin trazar se colaria por los muros
+        // y, al entrar o salir del grupo de las mas fuertes, dejaria bordes marcados en las paredes
+        if (trazado && luces[i].tipo != 0) {
+            int r = i == m0 ? 0 : (i == m1 ? 1 : (i == m2 ? 2 : (i == m3 ? 3 : 9)));
+            if (r >= sombrasTrazadas || (tapadas & (1 << r)) != 0) aporte = vec3(0.0);
+        }
         c += aporte;
+    }
+
+    // reflejo trazado (piso pulido, espejo, vidrio); Fresnel de Schlick: F = F0 + (1 - F0)(1 - cos)^5
+    if (conReflejo) {
+        float F = material.reflejo + (1.0 - material.reflejo) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        if (material.reflejo < 0.5) F *= 0.7;   // terrazo: no es un espejo
+        c = mix(c, colorReflejado(o, R, tRef, triRef), F);
     }
 
     if (material.usaEmisiva) c += texture(texEmisiva, uv).rgb * 1.5;

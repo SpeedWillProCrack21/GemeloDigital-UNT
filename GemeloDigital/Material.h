@@ -14,6 +14,7 @@ public:
     GLuint texPiso;      // solo con triplanar: textura para las caras que miran hacia arriba
     float triplanar;     // metros que cubre la textura; 0 = usa las UV de la malla
     float opacidad;      // 1 opaco; menos de 1 va en la pasada transparente (vidrios)
+    float reflejo;       // F0 de Fresnel: cuanto refleja mirando de frente (0 = no se traza reflejo)
 
     Material(string nombre = "", glm::vec3 color = glm::vec3(0.8f)) {
         this->nombre = nombre;
@@ -24,6 +25,7 @@ public:
         texColor = texNormal = texRugosidad = texEmisiva = texPiso = 0;
         triplanar = 0.0f;
         opacidad = 1.0f;
+        reflejo = 0.0f;
     }
 
     bool transparente() { return opacidad < 0.999f; }
@@ -40,6 +42,7 @@ public:
         sh.setFloat("material.emisivo", emisivo);
         sh.setFloat("material.triplanar", triplanar);
         sh.setFloat("material.opacidad", opacidad);
+        sh.setFloat("material.reflejo", reflejo);
         sh.setInt("material.usaColor", texColor != 0);
         sh.setInt("material.usaNormal", texNormal != 0);
         sh.setInt("material.usaRugosidad", texRugosidad != 0);
