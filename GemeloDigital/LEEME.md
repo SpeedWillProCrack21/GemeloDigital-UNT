@@ -26,6 +26,17 @@ El render, las sombras, el skinning, las partículas, la navegación y la simula
 
 **Provisional:** el edificio y el personaje son de internet y solo sirven para probar.
 El enunciado pide un entorno reconstruido con medidas propias y avatares de los integrantes.
+El colegio (`recursos/edificio/`, 77 MB) no se sube al repositorio; se reemplaza por el pabellón.
+
+## Carpetas del repositorio
+| Carpeta | Contenido |
+|---|---|
+| `GemeloDigital/` | motor (abrir `GemeloDigital.dev`) |
+| `GemeloDigital/recursos/escaneos/<nombre>/` | escaneo de cada integrante (KIRI Engine, OBJ + MTL + JPG) |
+| `referencias/pabellon/` | fotos del pabellón tomadas por el grupo (`indice.txt` da el nombre original) |
+| `referencias/texturas/` | fotos de frente para sacar texturas |
+| `herramientas/` | scripts de Blender y Python |
+| `docs/` | enunciado e informes |
 
 ## Controles
 Tecla `H` dentro del programa.
