@@ -28,7 +28,7 @@ Folders =
 IncludeVersionInfo = 0
 SupportXPThemes = 0
 CompilerSet = 0
-UnitCount = 25
+UnitCount = 27
 Bins = 
 ResourceCommand = 
 UsePrecompiledHeader = 0
@@ -358,6 +358,32 @@ RealEncoding = ASCII
 
 [Unit25]
 FileName = TrazadoRayos.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit26]
+FileName = Habla.h
+CompileCpp = 1
+Folder = 
+Compile = 0
+Link = 0
+Priority = 1000
+OverrideBuildCmd = 0
+BuildCmd = 
+FileEncoding = PROJECT
+RealEncoding = ASCII
+
+
+[Unit27]
+FileName = Avatar.h
 CompileCpp = 1
 Folder = 
 Compile = 0

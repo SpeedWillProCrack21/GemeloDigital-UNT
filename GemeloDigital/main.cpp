@@ -16,7 +16,7 @@ const int NUM_AGENTES = 25;
 
 Escena escena;
 Simulacion sim(escena);
-ModeloAnimado personaje;
+vector<Avatar*> avatares;          // integrantes escaneados; el primero es el brigadista
 Sombras sombras;
 Particulas particulas;
 Lineas lineas;
@@ -73,7 +73,7 @@ void ayuda() {
     cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
     cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
     cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras, K ray tracing" << endl;
-    cout << " F12 guardar captura en capturas/" << endl;
+    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | F12 guardar captura en capturas/" << endl;
     cout << "----------------------------------------------------------------------" << endl;
 }
 
@@ -251,6 +251,13 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
             }
             break;
         case GLFW_KEY_F12: if (soloPress) pedirCaptura = true; break;
+        case GLFW_KEY_F7:
+            if (soloPress && sim.seleccionado && sim.seleccionado->anim) {
+                string frase = "Atencion, por favor. Mantengan la calma y bajen por la escalera.";
+                sim.seleccionado->anim->habla.decir(frase);
+                cout << sim.seleccionado->nombre << ": " << frase << endl;
+            }
+            break;
     }
 }
 
@@ -316,17 +323,15 @@ glm::vec3 aPantalla(glm::vec3 c) {
     return glm::pow(c, glm::vec3(1.0f / 2.2f));
 }
 
-bool cargarPersonaje() {
-    string dir = "recursos/personaje/";
-    if (!personaje.cargar(dir + "Skeletonzombie T Avelange.fbx")) return false;
-    Clip* reposo = personaje.cargarClip(dir + "Breathing Idle.fbx", "reposo", true);
-    // de "Start Walking" solo sirve el tramo donde ya camina a ritmo parejo (dos pasos)
-    Clip* caminar = personaje.cargarClip(dir + "Start Walking.fbx", "caminar", true, 1.25f, 2.65f);
-    Clip* correr = personaje.cargarClip(dir + "Sprint.fbx", "correr", true);
-    Clip* giro = personaje.cargarClip(dir + "Left Turn.fbx", "giro", true);
-    Clip* reaccion = personaje.cargarClip(dir + "Terrified.fbx", "reaccion", true);
-    if (!reposo || !caminar || !correr || !giro || !reaccion) return false;
-    sim.ponerPersonaje(&personaje, reposo, caminar, correr, giro, reaccion);
+bool cargarAvatares() {
+    const char* nombres[] = { "Alonso", "Fernando", "Sanguinetti", "Charlie" };
+    for (const char* n : nombres) {
+        Avatar* a = new Avatar(n);
+        if (!a->cargar("recursos/personaje/")) { cout << "No se pudo cargar el avatar " << n << endl; return false; }
+        cout << "  " << n << ": " << a->modelo.altura << " m" << endl;
+        avatares.push_back(a);
+    }
+    sim.ponerAvatares(avatares);
     return true;
 }
 
@@ -378,10 +383,10 @@ int main(int argc, char** argv) {
     if (!shLineas.cargar("shaders/lineas.vert", "shaders/lineas.frag")) return -1;
     if (!shParticulas.cargar("shaders/particula.vert", "shaders/particula.frag")) return -1;
 
-    cout << "Cargando pabellon y personaje..." << endl;
+    cout << "Cargando pabellon y avatares..." << endl;
     if (!escena.construir()) return -1;
     rehacerTrazado();
-    if (!cargarPersonaje()) return -1;
+    if (!cargarAvatares()) return -1;
 
     sombras.iniciar(4096);
     crearReflejo();
@@ -582,7 +587,7 @@ int main(int argc, char** argv) {
     }
 
     sim.liberar();
-    personaje.liberar();
+    for (Avatar* a : avatares) { a->modelo.liberar(); delete a; }
     escena.liberar();
     sombras.liberar();
     particulas.liberar();

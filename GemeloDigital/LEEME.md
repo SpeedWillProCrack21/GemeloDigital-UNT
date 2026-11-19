@@ -22,15 +22,15 @@ El render, las sombras, el skinning, las partículas, la navegación y la simula
 |---|---|---|
 | Pabellón de Informática (geometría y texturas) | modelado por el grupo con medidas y fotos propias | propio |
 | Texturas floor_tiles_06, beige_wall_001, concrete_floor_03 | Poly Haven | CC0 (ya no se usan) |
-| Personaje y animaciones | Mixamo (Adobe) | uso libre en proyectos, no redistribuir sueltos |
-
-**Provisional:** el personaje es de Mixamo y solo sirve para probar; se reemplaza por los avatares de los integrantes.
+| Avatares de los 4 integrantes | escaneados por el grupo con KIRI Engine (celular) | propio |
+| Animaciones (reposo, caminar, correr, giro, reacción) y esqueleto base | Mixamo (Adobe) | uso libre en proyectos, no redistribuir sueltos |
 
 ## Carpetas del repositorio
 | Carpeta | Contenido |
 |---|---|
 | `GemeloDigital/` | motor (abrir `GemeloDigital.dev`) |
 | `GemeloDigital/recursos/escaneos/<nombre>/` | escaneo de cada integrante (KIRI Engine, OBJ + MTL + JPG) |
+| `GemeloDigital/recursos/avatares/<nombre>/` | avatar listo: `<nombre>.fbx` con esqueleto, pesos y textura adentro |
 | `referencias/pabellon/` | fotos del pabellón tomadas por el grupo (`indice.txt` da el nombre original) |
 | `referencias/texturas/` | fotos de frente para sacar texturas |
 | `herramientas/` | scripts de Blender y Python |
@@ -95,6 +95,7 @@ sin precálculo; sirve para comparar). `--sin-trazado`, `--calidad` y `--ventana
 |---|---|---|---|
 | 1280×720 | 277 a 386 fps | 164 a 314 fps | 11 a 17 fps |
 | 1920×1080 | 171 a 285 fps | 100 a 199 fps | — |
+| 1920×1080, con los 4 avatares (25 × 30 mil triángulos) | 181 a 315 fps | 109 a 239 fps | — |
 
 Otras optimizaciones medidas: pasada previa de profundidad (el shader caro corre una vez por píxel visible), recorte
 por frustum (los 6 planos se sacan de `P·V`; una caja queda fuera si su esquina más adentro de algún plano cae
@@ -106,8 +107,85 @@ Simplificaciones: la BVH solo tiene la geometría fija (las personas no se refle
 salen del mapa de sombras); cada ambiente es una luz puntual, por eso puertas, columnas y vigas no tapan esa luz; el
 fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más opacos en ángulo rasante).
 
+## Avatares de los integrantes
+| Integrante | Altura | Triángulos | Observaciones del escaneo |
+|---|---|---|---|
+| Alonso (brigadista) | 1.68 m | 30 000 | brazos en T; el escaneo perdió las manos (los antebrazos terminan antes de la muñeca) |
+| Fernando | 1.71 m | 30 000 | brazos a 30° bajo la horizontal, manos cortas; rodillas juntas |
+| Sanguinetti | 1.72 m | 30 000 | lentes; camisa larga; vino girado 135° |
+| Charlie | 1.68 m | 30 000 | brazos en A; el piso del escaneo vino inclinado |
+
+**Captura.** Cada integrante se escaneó con KIRI Engine (fotogrametría con el celular, de pie y quieto). El escaneo
+crudo está en `recursos/escaneos/<nombre>/` (OBJ, MTL y textura JPG).
+
+**Limpieza** (`herramientas/limpiar_escaneo.py`, datos en `referencias/avatares.json`):
+1. Piso y restos: en la franja de abajo se borran las caras casi horizontales (el piso; en Charlie venía inclinado,
+   franja del 12 %) y se deja solo la pieza conectada más grande.
+2. Orientación y escala: giro en Z para que mire al frente (Sanguinetti −135°, Charlie 90°), cadera en el origen, pies
+   en z = 0 y escala a la altura real de cada uno.
+3. Huecos (coronilla, plantas de los pies) tapados; cada vértice de la tapa toma la UV del borde, así sale del color
+   del pelo o del zapato.
+4. Se reduce a 55 mil triángulos y la textura queda en 2048 × 2048.
+
+Se probó rehacer la malla (remallado por vóxeles de 6 mm, UV automáticas y horneado de la textura original), pero las
+UV automáticas partían la superficie en miles de islas y el color salía como ruido; por eso se conservan la malla y
+las UV de KIRI. Vistas de control: `docs/img/avatares_limpios.jpg`.
+
+**Rig propio** (`herramientas/rig_escaneo.py`, Blender 5.3, salida `recursos/avatares/<nombre>/<nombre>.fbx`):
+1. Malla a 30 mil triángulos; la cabeza se reduce menos (ahí van la boca y los visemas).
+2. Esqueleto de Mixamo (65 huesos, sin las telas del personaje original) escalado a la altura. Cada hueso que se mueve
+   gira con la rotación mínima entre su dirección vieja y la nueva, así conserva el giro propio de Mixamo y sirven las
+   animaciones de Mixamo.
+3. Articulaciones medidas en el escaneo:
+   - **Tronco:** cadera, columna, cuello y cabeza se trasladan y estiran, pero conservan las direcciones del original.
+     Las animaciones dan rotaciones absolutas: si la columna siguiera la panza del escaneo, al animar la cadera giraría.
+   - **Hombro:** ancho del pecho hasta el primer hueco con el brazo; altura y profundidad desde la línea del brazo.
+   - **Brazo:** la punta de los dedos es el vértice más lejano del hombro dentro de un cono hacia afuera. Codo y muñeca
+     son el centro del brazo (promedio de un anillo de vértices) a 0.423 y 0.755 del largo, por las proporciones
+     humanas (hombro-codo 0.186 H, codo-muñeca 0.146 H, mano 0.108 H). Si el brazo es más corto de lo normal (escaneo
+     sin mano), van a su distancia normal del hombro.
+   - **Piernas:** centro de la rebanada de cada pierna a la altura del muslo, la rodilla y el tobillo.
+   - **Pie:** el punto más adelantado del pie.
+4. Pesos propios. Para cada vértice:
+   - se calcula la distancia a cada hueso como segmento;
+   - se descartan los huesos que no "lo ven": un rayo desde el hueso que choca antes con otra superficie (brazo pegado
+     al torso, mano junto al muslo);
+   - no se cruzan los lados izquierdo y derecho;
+   - peso = 1/(d + 0.01)^4;
+   - se suaviza 6 veces con los vecinos de la malla y quedan los 4 mayores, normalizados.
+5. Piernas: donde las rodillas o los muslos se tocaban en el escaneo, la malla une una pierna con la otra y al caminar
+   se estiraba como una falda. Por eso se borran las caras de una franja de 8 mm en el medio, debajo de la entrepierna,
+   y cada pierna es una pieza aparte.
+6. Boca:
+   - el mentón es donde el perfil de la cara avanza de golpe (rayos desde adelante);
+   - la boca va entre el mentón y la punta de la nariz; si el color de la textura muestra una línea oscura entre los
+     labios cerca de esa altura, se usa esa línea;
+   - huesos nuevos `Mandibula` (gira delante de la oreja) y `ComisuraIzq`/`ComisuraDer`, hijos de `Head`;
+   - los pesos de la mandíbula van de la línea de los labios hacia abajo, con curvas suaves hacia los costados y el
+     cuello.
+
+`docs/img/avatares_rig.jpg` muestra, para cada uno, las articulaciones sobre la malla, una pose de caminata y la boca
+cerrada y abierta.
+
+**En el motor** (`Avatar.h`, `ModeloAnimado.h`, `Habla.h`):
+- Animaciones: de cada hueso se toma solo la rotación de la animación de Mixamo; el largo es el del avatar. La cadera
+  pasa al espacio del avatar y su altura se escala por la razón entre caderas (unos 0.96 m del avatar contra 1.17 m del
+  original), así los pies siguen en el piso y el ritmo de los pasos sale del avance ya escalado.
+- Los 25 agentes se reparten entre los 4 avatares (agente i → avatar i mod 4). El agente 0 es el brigadista y usa el
+  avatar de Alonso.
+- Visemas (`Habla.h`): reposo, A, E, I, O, U, M/B/P, F/V y consonante. Cada uno da la abertura de la mandíbula (de 0 a
+  14°) y el desplazamiento de las comisuras. Un texto se pasa letra por letra a visemas (vocales 90 ms, consonantes
+  60 ms, pausas en la puntuación) y la boca pasa de una forma a otra en unos 50 ms. Con voz real, la secuencia se estira
+  a la duración del audio. `F7` hace hablar al agente seleccionado.
+
+Simplificaciones de los avatares:
+- Las manos son un bloque (los dedos están en el esqueleto, pero sin pesos).
+- La ropa se deforma con el cuerpo, sin simulación de tela.
+- No hay interior de la boca: al abrirla se estira la textura.
+- Entre los muslos queda la costura del corte.
+
 ## Controles
-Tecla `H` dentro del programa. `F12` guarda una captura en `capturas/`.
+Tecla `H` dentro del programa. `F12` guarda una captura en `capturas/`. `F7` hace hablar al agente seleccionado.
 
 Experimentos reproducibles por línea de comandos (misma semilla y mismo punto cada vez):
 ```

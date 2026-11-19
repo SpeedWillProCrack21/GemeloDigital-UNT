@@ -5,6 +5,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include "Objeto.h"
 #include "Textura.h"
+#include "Habla.h"
 
 // transformacion local de un nodo: traslacion, rotacion (cuaternion) y escala
 struct Pose {
@@ -68,6 +69,18 @@ private:
         p.r = glm::quat((float)t.rotation.w, (float)t.rotation.x, (float)t.rotation.y, (float)t.rotation.z);
         p.s = v3(t.scale);
         return p;
+    }
+
+    // rotacion pura de una matriz (columnas normalizadas)
+    static glm::mat3 giro(const glm::mat4& m) {
+        glm::mat3 r(m);
+        for (int c = 0; c < 3; c++) r[c] = glm::normalize(r[c]);
+        return r;
+    }
+
+    int buscar(const string& n) {
+        for (size_t i = 0; i < nombres.size(); i++) if (nombres[i] == n) return i;
+        return -1;
     }
 
     static ufbx_scene* abrir(const string& ruta) {
@@ -162,6 +175,7 @@ public:
     vector<string> nombres;            // nodos del esqueleto
     vector<int> padre;                 // indice del nodo padre (-1 la raiz)
     vector<Pose> reposo;
+    vector<glm::mat4> globalReposo;    // cada nodo en el espacio del modelo, en reposo
     vector<int> nodoHueso;             // nodo que mueve cada hueso de la piel
     vector<glm::mat4> inversaReposo;   // lleva un vertice de la malla al espacio del hueso
     vector<Clip*> clips;
@@ -169,10 +183,16 @@ public:
     float altura;
     int triangulos;
 
+    // boca (avatares escaneados): mandibula y comisuras; -1 si el modelo no las tiene
+    int mandibula, comisura[2];
+    glm::vec3 ejeMandibula;            // eje lateral de la cara visto desde la mandibula
+    glm::vec3 afuera[2], adelante;     // direcciones de la cara vistas desde la cabeza
+
     ModeloAnimado() {
         cadera = -1;
         altura = 0;
         triangulos = 0;
+        mandibula = comisura[0] = comisura[1] = -1;
     }
 
     // se llama antes de cerrar GLFW, mientras el contexto sigue vivo
@@ -195,10 +215,23 @@ public:
             nombres.push_back(n->name.data);
             padre.push_back(n->parent ? (int)n->parent->typed_id : -1);
             reposo.push_back(pose(n->local_transform));
+            globalReposo.push_back(m4(n->node_to_world));
             if (nombres.back().find("Hips") != string::npos && cadera < 0) cadera = i;
         }
         for (size_t i = 0; i < s->meshes.count; i++) cargarMalla(s->meshes.data[i]);
         ufbx_free_scene(s);
+
+        // la cara mira hacia +Z del modelo y su izquierda es +X (convencion de Mixamo)
+        mandibula = buscar("Mandibula");
+        comisura[0] = buscar("ComisuraIzq");
+        comisura[1] = buscar("ComisuraDer");
+        if (mandibula >= 0) ejeMandibula = glm::transpose(giro(globalReposo[mandibula])) * glm::vec3(1, 0, 0);
+        if (comisura[0] >= 0) {
+            glm::mat3 cabeza = glm::transpose(giro(globalReposo[padre[comisura[0]]]));
+            afuera[0] = cabeza * glm::vec3(1, 0, 0);
+            afuera[1] = cabeza * glm::vec3(-1, 0, 0);
+            adelante = cabeza * glm::vec3(0, 0, 1);
+        }
 
         if (numHuesos() > 80) cout << "Aviso: el modelo tiene mas de 80 huesos" << endl;
         cout << "Personaje: " << nombres.size() << " articulaciones, " << numHuesos() << " huesos con piel, "
@@ -209,6 +242,9 @@ public:
     // Lee una animacion (FBX sin malla) y la muestrea a 30 cuadros por segundo.
     // desde/hasta permiten quedarse con un tramo. La cadera se deja fija en x,z:
     // quien mueve al personaje por el mundo es la simulacion, no la animacion.
+    // Las animaciones son del personaje de Mixamo (mas alto): de cada hueso se toma solo la rotacion y el
+    // largo queda el del modelo. La cadera pasa al espacio del modelo y su altura se escala por la razon
+    // entre las alturas de cadera, asi los pies siguen tocando el piso.
     Clip* cargarClip(const string& ruta, const string& nombre, bool bucle, float desde = 0, float hasta = -1) {
         ufbx_scene* s = abrir(ruta);
         if (!s || s->anim_stacks.count == 0) return NULL;
@@ -225,19 +261,42 @@ public:
         for (size_t i = 0; i < nombres.size(); i++)
             nodo[i] = ufbx_find_node_len(s, nombres[i].c_str(), nombres[i].size());
 
+        // padre de la cadera en la animacion y en el modelo (en el avatar es el nodo "Armature")
+        glm::mat4 padreClip(1.0f), invPadreModelo(1.0f);
+        glm::vec3 caderaModelo(0.0f);
+        float k = 1.0f;
+        ufbx_node* nc = cadera >= 0 ? nodo[cadera] : NULL;
+        if (nc) {
+            if (nc->parent) padreClip = m4(nc->parent->node_to_world);
+            if (padre[cadera] >= 0) invPadreModelo = glm::inverse(globalReposo[padre[cadera]]);
+            caderaModelo = glm::vec3(globalReposo[cadera][3]);
+            float yClip = (float)nc->node_to_world.cols[3].y;
+            if (yClip > 0.01f) k = caderaModelo.y / yClip;
+        }
+
         int n = max(2, (int)(c->duracion * c->fps));
         glm::vec3 ini(0), fin(0);
         for (int f = 0; f < n; f++) {
             double t = desde + f / c->fps;
             vector<Pose> cuadro(nombres.size());
             for (size_t i = 0; i < nombres.size(); i++) {
-                cuadro[i] = nodo[i] ? pose(ufbx_evaluate_transform(pila->anim, nodo[i], t)) : reposo[i];
-                if ((int)i == cadera) {
-                    if (f == 0) ini = cuadro[i].t;
-                    fin = cuadro[i].t;
-                    cuadro[i].t.x = reposo[i].t.x;
-                    cuadro[i].t.z = reposo[i].t.z;
+                cuadro[i] = reposo[i];
+                if (!nodo[i]) continue;
+                Pose a = pose(ufbx_evaluate_transform(pila->anim, nodo[i], t));
+                if ((int)i != cadera) {
+                    cuadro[i].r = a.r;
+                    continue;
                 }
+                // cadera: posicion y giro en el espacio del modelo, la altura escalada
+                glm::mat4 G = padreClip * glm::translate(glm::mat4(1.0f), a.t) * glm::mat4_cast(a.r);
+                glm::vec3 p = glm::vec3(G[3]) * k;
+                if (f == 0) ini = p;
+                fin = p;
+                p.x = caderaModelo.x;
+                p.z = caderaModelo.z;
+                glm::mat4 L = invPadreModelo * glm::translate(glm::mat4(1.0f), p) * glm::mat4(giro(G));
+                cuadro[i].t = glm::vec3(L[3]);
+                cuadro[i].r = glm::normalize(glm::quat_cast(giro(L)));
             }
             c->cuadros.push_back(cuadro);
         }
@@ -278,6 +337,7 @@ private:
 
 public:
     vector<glm::mat4> paleta;   // matriz final de cada hueso, la que va al shader
+    Habla habla;                // visemas de la boca
 
     Animador(ModeloAnimado* m) {
         modelo = m;
@@ -300,6 +360,7 @@ public:
     }
 
     void avanzar(float dt, float ritmo = 1.0f) {
+        habla.avanzar(dt);
         if (!actual) return;
         t += dt * ritmo;
         if (actual->bucle) t = fmod(t, actual->duracion);
@@ -317,6 +378,11 @@ public:
         for (int i = 0; i < n; i++) {
             Pose p = actual ? actual->muestrear(i, t) : modelo->reposo[i];
             if (previo) p = Pose::mezclar(previo->muestrear(i, tPrevio), p, mezcla);
+            // boca: la mandibula gira sobre el eje lateral de la cara y las comisuras se desplazan
+            if (i == modelo->mandibula)
+                p.r = p.r * glm::angleAxis(glm::radians(habla.mandibula), modelo->ejeMandibula);
+            for (int k = 0; k < 2; k++)
+                if (i == modelo->comisura[k]) p.t += modelo->afuera[k] * habla.ancho + modelo->adelante * habla.adelante;
             glm::mat4 local = p.matriz();
             global[i] = modelo->padre[i] >= 0 ? global[modelo->padre[i]] * local : local;
         }

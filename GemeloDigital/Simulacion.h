@@ -3,6 +3,7 @@
 
 #include "Escena.h"
 #include "Agente.h"
+#include "Avatar.h"
 #include "Escenario.h"
 #include "Metricas.h"
 #include <set>
@@ -19,9 +20,7 @@ struct OpcionRuta {
 class Simulacion {
 private:
     Escena& escena;
-    ModeloAnimado* personaje;
-    Clip *cReposo, *cCaminar, *cCorrer, *cGiro, *cReaccion;
-    float escalaPersonaje;
+    vector<Avatar*> avatares;        // el primero es el brigadista
     mt19937 rng;
     set<pair<int, int>> enContacto;
     vector<float> densidad;   // personas por celda de 1 m x 1 m
@@ -262,9 +261,6 @@ public:
     glm::vec3 pasilloIni, pasilloFin, pasoTrabado;
 
     Simulacion(Escena& e) : escena(e) {
-        personaje = NULL;
-        cReposo = cCaminar = cCorrer = cGiro = cReaccion = NULL;
-        escalaPersonaje = 1;
         dnx = dnz = 1;
         escenario = NULL;
         seleccionado = NULL;
@@ -273,11 +269,8 @@ public:
         rng.seed(42);
     }
 
-    void ponerPersonaje(ModeloAnimado* m, Clip* reposo, Clip* caminar, Clip* correr, Clip* giro, Clip* reaccion) {
-        personaje = m;
-        cReposo = reposo; cCaminar = caminar; cCorrer = correr; cGiro = giro; cReaccion = reaccion;
-        escalaPersonaje = 1.75f / m->altura;
-    }
+    // los avatares ya tienen la altura real de cada integrante: se dibujan a escala 1
+    void ponerAvatares(const vector<Avatar*>& v) { avatares = v; }
 
     Escenario* crearIncendio(glm::vec3 p) { return new Incendio(p); }
     Escenario* crearSismo(int semilla) { return new Sismo(puntosDePaso, semilla); }
@@ -326,13 +319,17 @@ public:
             a->velMax = v(rng);
             float g = ang(rng);
             a->rumbo = glm::vec3(sin(g), 0, cos(g));
-            if (personaje) {
-                a->anim = new Animador(personaje);
-                a->anim->poner(cReposo, i * 0.37f);
+            if (!avatares.empty()) {
+                a->avatar = i % avatares.size();
+                a->anim = new Animador(&avatares[a->avatar]->modelo);
+                a->anim->poner(avatares[a->avatar]->reposo, i * 0.37f);
             }
             agentes.push_back(a);
         }
-        if (n > 0) { agentes[0]->brigadista = true; agentes[0]->nombre = "Brigadista"; }
+        if (n > 0) {
+            agentes[0]->brigadista = true;
+            agentes[0]->nombre = avatares.empty() ? "Brigadista" : "Brigadista (" + avatares[0]->nombre + ")";
+        }
         for (int i = 1; i <= 2 && i < n; i++) { agentes[i]->herido = true; agentes[i]->nombre = "Herido " + to_string(i); }
         met.reiniciar();
         if (escena.apagon) escena.alternarApagon();
@@ -473,19 +470,20 @@ public:
     // Elige la animacion segun lo que hace el agente y la avanza. El ritmo sale de la
     // velocidad real para que los pies no patinen: ritmo = velocidad / avance del clip.
     void actualizarAnimaciones(float dt) {
-        if (!personaje) return;
+        if (avatares.empty()) return;
         for (Agente* a : agentes) {
             if (a->estado == EVACUADO) continue;
+            Avatar* av = avatares[a->avatar];
             float v = glm::length(a->vel), ritmo = 1.0f;
-            Clip* c = cReposo;
-            if (a->tendido()) c = cReposo;
-            else if (a->girando) c = cGiro;
-            else if (v > 2.0f) { c = cCorrer; ritmo = max(0.55f, v / (c->avance * escalaPersonaje)); }
-            else if (v > 0.2f) { c = cCaminar; ritmo = min(2.0f, max(0.5f, v / (c->avance * escalaPersonaje))); }
-            else if (a->estado == ADVERTIR || a->estado == ESPERAR || a->estado == ATRAPADO) c = cReaccion;
+            Clip* c = av->reposo;
+            if (a->tendido()) c = av->reposo;
+            else if (a->girando) c = av->giro;
+            else if (v > 2.0f) { c = av->correr; ritmo = max(0.55f, v / c->avance); }
+            else if (v > 0.2f) { c = av->caminar; ritmo = min(2.0f, max(0.5f, v / c->avance)); }
+            else if (a->estado == ADVERTIR || a->estado == ESPERAR || a->estado == ATRAPADO) c = av->reaccion;
 
             if (pausa) ritmo = 0;
-            a->anim->poner(c, c == cReaccion ? a->id * 1.3f : 0.0f);
+            a->anim->poner(c, c == av->reaccion ? a->id * 1.3f : 0.0f);
             a->anim->avanzar(dt, ritmo);
             a->anim->calcular();
         }
@@ -495,14 +493,14 @@ public:
         sh.setInt("conHuesos", 1);
         for (Agente* a : agentes) {
             if (a->estado == EVACUADO) continue;
-            glm::mat4 M = a->getModelo(escalaPersonaje);
+            glm::mat4 M = a->getModelo(1.0f);
             sh.setMat4("modelo", M);
             sh.setMat4v("huesos", a->anim->paleta);
             if (conMaterial) {
                 sh.setMat3("matNormal", glm::mat3(glm::transpose(glm::inverse(M))));
                 sh.setFloat("resalte", a == seleccionado ? 0.6f : 0.0f);
             }
-            personaje->dibujar(sh, conMaterial);
+            avatares[a->avatar]->modelo.dibujar(sh, conMaterial);
         }
         sh.setInt("conHuesos", 0);
         if (conMaterial) sh.setFloat("resalte", 0.0f);

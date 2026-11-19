@@ -26,6 +26,7 @@ public:
     float acelMax;           // m/s^2
     bool girando;            // dando la vuelta en el sitio
     Animador* anim;
+    int avatar;              // cual de los integrantes escaneados lo representa
     float radio;
     bool herido, brigadista;
     Agente* lider;           // a quien sigue un herido
@@ -56,6 +57,7 @@ public:
         acelMax = 3.0f;
         girando = false;
         anim = NULL;
+        avatar = 0;
         radio = 0.25f;
         herido = brigadista = false;
         lider = asistido = NULL;
