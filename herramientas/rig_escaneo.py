@@ -1,7 +1,8 @@
-# Rig de un avatar escaneado: el esqueleto de Mixamo se ajusta al cuerpo, los pesos se calculan aqui
-# (distancia a cada hueso con prueba de visibilidad) y se agregan huesos de boca para los visemas.
+# Rig de un avatar: el esqueleto de Mixamo se ajusta al cuerpo, los pesos se calculan aqui (distancia a
+# cada hueso con prueba de visibilidad; las manos modeladas, a los huesos de los dedos) y se agregan huesos
+# de boca para los visemas.
 # blender --background --factory-startup --python herramientas/rig_escaneo.py -- referencias/avatares.json Alonso [--vista dir]
-# Entrada: recursos/avatares/<Nombre>/<Nombre>_limpio.blend (sale de limpiar_escaneo.py)
+# Entrada: recursos/avatares/<Nombre>/<Nombre>_modelo.blend y _medidas.json (salen de modelar_avatar.py)
 # Salida:  recursos/avatares/<Nombre>/<Nombre>.fbx con la textura adentro
 
 import bpy
@@ -11,8 +12,11 @@ import math
 import os
 import sys
 import numpy as np
-from mathutils import Vector, Quaternion, geometry
+from mathutils import Vector, Quaternion
 from mathutils.bvhtree import BVHTree
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from cuerpo import Cuerpo, Color, medir_cara, LADOS
 
 args = sys.argv[sys.argv.index("--") + 1:]
 CONFIG, NOMBRE = args[0], args[1]
@@ -22,14 +26,15 @@ cfg = json.load(open(CONFIG, encoding="utf-8"))
 A = next(a for a in cfg["avatares"] if a["nombre"] == NOMBRE)
 CARPETA = os.path.abspath(os.path.join("GemeloDigital", "recursos", "avatares", NOMBRE))
 ESQUELETO = os.path.abspath(cfg["esqueleto"])
-TRIANGULOS = 30000
+TRIANGULOS = 80000           # el modelo ya viene con su cantidad de caras; no se reduce
 P = "mixamorig:"
-LADOS = (("Left", 1.0), ("Right", -1.0))
 
-# huesos que mueven la piel; los dedos quedan en el esqueleto pero sin pesos (la mano escaneada es un bloque)
+# huesos que mueven el cuerpo; las manos modeladas van a la mano y a los dedos
 DEFORMAN = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head"] + \
     [l + h for l, _ in LADOS for h in ("Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase")]
 BOCA = ["Mandibula", "ComisuraIzq", "ComisuraDer"]
+DEDOS = ["Thumb", "Index", "Middle", "Ring", "Pinky"]
+MANO = [l + "Hand" + d + str(k) for l, _ in LADOS for d in DEDOS for k in (1, 2, 3)]
 
 
 def suave(a, b, x):
@@ -151,136 +156,6 @@ def ajustar(arm, objetivos):
 
 # ---------------------------------------------------------------- medidas del escaneo
 
-class Cuerpo:
-    def __init__(self, V, arb):
-        self.V = V
-        self.arb = arb
-        self.H = V[:, 2].max()
-
-    def rebanada(self, z, banda=0.008):
-        return np.abs(self.V[:, 2] - z) < banda
-
-    def centro_y(self, z, ancho=0.06):
-        s = self.rebanada(z) & (np.abs(self.V[:, 0]) < ancho)
-        if not s.any():
-            return 0.0
-        y = self.V[s, 1]
-        return 0.5 * (y.min() + y.max())
-
-    def entrepierna(self):
-        """la altura donde las dos piernas se juntan"""
-        for z in np.arange(0.30 * self.H, 0.58 * self.H, 0.004):
-            if (self.rebanada(z, 0.003) & (np.abs(self.V[:, 0]) < 0.012)).sum() >= 3:
-                return z
-        return None
-
-    def pierna(self, z, lado, fuera):
-        """centro (x, y) de una pierna a la altura z; fuera marca vertices de los brazos"""
-        s = self.rebanada(z, 0.012) & (self.V[:, 0] * lado > 0.01) & ~fuera
-        if s.sum() < 5:
-            return None
-        p = self.V[s]
-        return Vector((0.5 * (p[:, 0].min() + p[:, 0].max()), 0.5 * (p[:, 1].min() + p[:, 1].max()), z))
-
-    def ancho_pecho(self, z, lado):
-        """del centro hacia un lado, hasta el primer hueco de 1.5 cm (separa el torso del brazo)"""
-        s = self.rebanada(z, 0.01) & (self.V[:, 0] * lado > 0)
-        x = np.sort(self.V[s, 0] * lado)
-        if len(x) < 10:
-            return None
-        saltos = np.where(np.diff(x) > 0.015)[0]
-        return x[saltos[0]] if len(saltos) else x[-1]
-
-    def brazo(self, S0, lado):
-        """punta de los dedos y centro del brazo a lo largo del eje hombro-punta"""
-        V = self.V
-        rel = V - np.array(S0)
-        dist = np.linalg.norm(rel, axis=1)
-        cono = (V[:, 0] * lado > 0) & (rel[:, 0] * lado > 0.15 * dist) & (dist < 1.0) & (V[:, 2] > 0.3 * self.H)
-        F = V[np.argmax(np.where(cono, dist, 0))]
-        return Vector(F), cono
-
-    def anillo(self, S, F, f, cono):
-        eje = np.array(F - S)
-        L = np.linalg.norm(eje)
-        eje /= L
-        rel = self.V - np.array(S)
-        p = rel @ eje
-        perp = np.linalg.norm(rel - np.outer(p, eje), axis=1)
-        s = cono & (np.abs(p - f * L) < 0.015) & (perp < 0.09)
-        if s.sum() < 4:
-            return S + (F - S) * f
-        return Vector(self.V[s].mean(axis=0))
-
-    def frente(self, z, x=0.0):
-        """y de la superficie de adelante (la cara mira hacia -Y), con un rayo"""
-        hit = self.arb.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)), 2.0)
-        return hit[0].y if hit[0] is not None else None
-
-
-class Color:
-    """lee el color del escaneo donde pega un rayo (cara del triangulo -> UV -> pixel)"""
-    def __init__(self, ob, arb):
-        img = next(n.image for m in ob.data.materials for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image)
-        self.w, self.h = img.size
-        px = np.empty(self.w * self.h * 4, dtype=np.float32)
-        img.pixels.foreach_get(px)
-        self.px = px.reshape(self.h, self.w, 4)
-        self.me = ob.data
-        self.uv = ob.data.uv_layers.active.data
-        self.arb = arb
-
-    def luz(self, x, z):
-        """luminancia del punto de la cara en (x, z), mirando desde adelante"""
-        hit = self.arb.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)), 2.0)
-        if hit[0] is None:
-            return np.nan
-        ls = list(self.me.polygons[hit[2]].loop_indices)[:3]
-        tri = [self.me.vertices[self.me.loops[l].vertex_index].co for l in ls]
-        uvs = [self.uv[l].uv.to_3d() for l in ls]
-        u = geometry.barycentric_transform(hit[0], *tri, *uvs)
-        r, g, b, _ = self.px[int(u.y * self.h) % self.h, int(u.x * self.w) % self.w]
-        return 0.299 * r + 0.587 * g + 0.114 * b
-
-
-def medir_cara(c, col):
-    """Menton: debajo del menton el perfil avanza de golpe (en 3 cm de altura, mas que en la nariz o en el
-    cuello de la camisa). Boca: primero por proporcion entre menton y punta de la nariz; despues se busca la
-    linea oscura entre los labios cerca de esa altura, si la hay. Comisuras: donde esa linea se aclara."""
-    perfil = lambda z: c.frente(z) if c.frente(z) is not None else np.nan
-    zs = np.arange(c.H - 0.33, c.H - 0.16, 0.002)
-    ys = np.array([perfil(z) for z in zs])
-    salto = ys[:-15] - ys[15:]
-    menton = zs[int(np.nanargmax(salto)) + 15]
-
-    nz = np.arange(menton + 0.045, menton + 0.085, 0.002)       # mas arriba estarian los lentes
-    nariz = nz[int(np.nanargmin([perfil(z) for z in nz]))]
-    geo = menton + 0.52 * (nariz - menton)
-    zb = np.arange(geo - 0.012, geo + 0.0081, 0.001)
-    lb = np.array([np.nanmean([col.luz(x, z) for x in (-0.004, 0.0, 0.004)]) for z in zb])
-    lb = np.convolve(np.nan_to_num(lb, nan=1.0), np.ones(3) / 3, mode='same')
-    k = int(np.argmin(lb[1:-1])) + 1
-    linea = lb[k]
-    piel = np.nanmedian([col.luz(sx * 0.045, zb[k]) for sx in (1, -1)] + [col.luz(0, zb[k] + 0.014)])
-    boca = zb[k] if linea < 0.85 * piel else geo
-    com = []
-    for sx in (1.0, -1.0):
-        x = 0.016
-        for xx in np.arange(0.010, 0.036, 0.001):
-            l = min(col.luz(sx * xx, boca + dz) for dz in (-0.002, 0.0, 0.002))
-            x = xx
-            if l > linea + 0.55 * (piel - linea):
-                break
-        com.append(x)
-    # la luz sobre la cara puede cortar una de las dos lineas antes de tiempo: ancho simetrico
-    a = min(max(float(np.median([com[0], com[1], 0.025])), 0.02), 0.03)
-    com = [a, -a]
-    print("  cara: menton %.3f, nariz %.3f, boca %.3f (%s), comisuras a %.3f" %
-          (menton, nariz, boca, "linea de los labios" if boca != geo else "proporcion", a))
-    return {"menton": menton, "boca": boca, "comisuras": com,
-            "yb": perfil(boca), "ym": perfil(menton + 0.008)}
-
-
 def objetivos_cuerpo(arm, c, alto0):
     """posiciones de las articulaciones para este cuerpo"""
     s = c.H / alto0
@@ -312,47 +187,31 @@ def objetivos_cuerpo(arm, c, alto0):
         obj[a] = (J[a], J[b])
     obj["HeadTop_End"] = (J["HeadTop_End"], J["HeadTop_End"] + Vector((0, 0, 0.08)))
 
+    # brazos y manos: los midio modelar_avatar.py (la mano es modelada, sus articulaciones son conocidas)
+    med = json.load(open(os.path.join(CARPETA, NOMBRE + "_medidas.json")))
     fuera = np.zeros(len(c.V), dtype=bool)
     manos = {}
     for lado, sx in LADOS:
-        # hombro: x desde el ancho del pecho; altura y profundidad desde la linea del brazo
-        zS = tronco(Z[lado + "Arm"].z)
-        ap = c.ancho_pecho(zS - 0.13, sx)
-        xS = min(max(ap, 0.15), 0.21) if ap else 0.105 * c.H
-        S = Vector((sx * xS, c.centro_y(zS), zS))
-        F, cono = c.brazo(S, sx)
-        a1, a2 = c.anillo(S, F, 0.2, cono), c.anillo(S, F, 0.4, cono)
-        u = (a2 - a1).normalized()
-        if abs(u.x) > 0.2:
-            t = (S.x - a1.x) / u.x
-            if abs(t) < 0.35:
-                S = a1 + u * t
-        # proporciones del brazo humano (hombro-codo 0.186 H, codo-muneca 0.146 H, mano 0.108 H).
-        # Si el escaneo perdio la mano (brazo mucho mas corto que 0.44 H), codo y muneca van a su
-        # distancia normal del hombro, sin pasar la punta
-        L = (F - S).length
-        if L > 0.85 * 0.44 * c.H:
-            fc, fm = 0.423, 0.755
-        else:
-            fc, fm = min(0.186 * c.H, 0.8 * L) / L, min(0.332 * c.H, 0.95 * L) / L
-            print("  brazo %s corto (%.2f m): codo y muneca a su distancia normal del hombro" % (lado, L))
-        Ecodo = c.anillo(S, F, fc, cono)
-        W = c.anillo(S, F, fm, cono)
-        manos[lado] = (W, F)
+        b = med["brazos"][lado]
+        S, Ecodo, W = Vector(b["S"]), Vector(b["E"]), Vector(b["W"])
+        dedos = {k: [Vector(p) for p in pts] for k, pts in b["dedos"].items()}
         cl = Vector((sx * abs(Z[lado + "Shoulder"].x), c.centro_y(tronco(Z[lado + "Shoulder"].z)), tronco(Z[lado + "Shoulder"].z)))
-        mano0 = (Z[lado + "Hand"], Z[lado + "HandMiddle4"])
-        largo = (eb[P + lado + "Hand"].tail - eb[P + lado + "Hand"].head).length * s
-        k = (F - W).length / (mano0[1] - mano0[0]).length
         obj[lado + "Shoulder"] = (cl, S)
         obj[lado + "Arm"] = (S, Ecodo)
         obj[lado + "ForeArm"] = (Ecodo, W)
-        obj[lado + "Hand"] = (W, W + (F - W).normalized() * largo * k)
-        # los vertices del brazo no cuentan al buscar el centro de las piernas
+        obj[lado + "Hand"] = (W, dedos["Middle"][0])
+        for d in DEDOS:
+            pts = dedos[d]
+            for k in range(3):
+                obj[lado + "Hand" + d + str(k + 1)] = (pts[k], pts[k + 1])
+            obj[lado + "Hand" + d + "4"] = (pts[3], pts[3] + (pts[3] - pts[2]).normalized() * 0.01)
+        manos[lado] = (W, dedos["Middle"][0], dedos)
+        F = dedos["Middle"][3]
         rel = c.V - np.array(S)
         eje = np.array((F - S).normalized())
         p = rel @ eje
-        fuera |= cono & (p > 0.25 * (F - S).length) & (np.linalg.norm(rel - np.outer(p, eje), axis=1) < 0.1)
-        print("  brazo %s: hombro (%.2f %.2f %.2f), punta a %.2f m" % (lado, S.x, S.y, S.z, (F - S).length))
+        fuera |= (c.V[:, 0] * sx > 0) & (p > 0.25 * (F - S).length) & (np.linalg.norm(rel - np.outer(p, eje), axis=1) < 0.1)
+        print("  brazo %s: hombro (%.2f %.2f %.2f), muneca a %.2f m" % (lado, S.x, S.y, S.z, (W - S).length))
 
     for lado, sx in LADOS:
         zK, zA = pie(Z[lado + "Leg"].z), pie(Z[lado + "Foot"].z)
@@ -441,7 +300,7 @@ def segmento(V, a, b):
     return np.linalg.norm(V - c, axis=1), c
 
 
-def calcular_pesos(arm, c, E, manos, cara, giro, pieza):
+def calcular_pesos(arm, c, E, manos, cara, giro, pieza, en_mano):
     V = c.V
     eb = arm.data.edit_bones
     hd = lambda n: eb[P + n].head.copy()
@@ -451,7 +310,7 @@ def calcular_pesos(arm, c, E, manos, cara, giro, pieza):
     seg["Hips"] = (Vector((0, hd("Hips").y, hd("LeftUpLeg").z - 0.04)), hd("Spine"))
     seg["Head"] = (hd("Head"), hd("HeadTop_End") - Vector((0, 0, 0.04)))
     for lado, _ in LADOS:
-        seg[lado + "Hand"] = manos[lado]
+        seg[lado + "Hand"] = manos[lado][:2]
         seg[lado + "Foot"] = (hd(lado + "Foot"), hd(lado + "ToeBase"))
         seg[lado + "ToeBase"] = (hd(lado + "ToeBase"), hd(lado + "Toe_End"))
 
@@ -485,8 +344,13 @@ def calcular_pesos(arm, c, E, manos, cara, giro, pieza):
                     tapados += 1
                     continue
             W[i, j] = 1.0 / (d + 0.01) ** 4
-        if W[i].sum() == 0:
-            W[i, cand[i, 0]] = 1.0
+        # si los rayos dejaron solo un hueso lejano (tela suelta de una manga ancha), mandan los cercanos
+        j = int(np.argmax(W[i]))
+        if W[i].sum() == 0 or D[i, j] > 2.0 * D[i, cand[i, 0]] + 0.05:
+            W[i] = 0.0
+            for j in cand[i, :2]:
+                if np.isfinite(D[i, j]):
+                    W[i, j] = 1.0 / (D[i, j] + 0.01) ** 4
     W /= W.sum(axis=1, keepdims=True)
 
     # suavizado sobre la malla: cada vertice se acerca al promedio de sus vecinos
@@ -510,7 +374,23 @@ def calcular_pesos(arm, c, E, manos, cara, giro, pieza):
     resto = 1.0 - com.sum(axis=1)
     mand *= resto
     W *= (resto - mand)[:, None]
-    W = np.hstack([W, mand[:, None], com])
+    W = np.hstack([W, mand[:, None], com, np.zeros((n, len(MANO)))])
+
+    # manos modeladas: solo antebrazo, mano y falanges de su lado, por distancia (sin prueba de rayos)
+    idx = np.nonzero(en_mano)[0]
+    for lado, sx in LADOS:
+        lv = idx[V[idx, 0] * sx > 0]
+        W[lv] = 0.0
+        cols, segs = [DEFORMAN.index(lado + "ForeArm"), DEFORMAN.index(lado + "Hand")], [seg[lado + "ForeArm"], seg[lado + "Hand"]]
+        dedos = manos[lado][2]
+        for d in DEDOS:
+            for k in range(3):
+                cols.append(B + 3 + MANO.index(lado + "Hand" + d + str(k + 1)))
+                segs.append((dedos[d][k], dedos[d][k + 1]))
+        Dm = np.stack([segmento(V[lv], *sg)[0] for sg in segs], axis=1)
+        Wm = 1.0 / (Dm + 0.003) ** 4
+        for a, col in enumerate(cols):
+            W[lv, col] = Wm[:, a]
 
     # se quedan los 4 pesos mayores y se normalizan
     orden = np.argsort(-W, axis=1)
@@ -518,8 +398,8 @@ def calcular_pesos(arm, c, E, manos, cara, giro, pieza):
     W[W.sum(axis=1) == 0, 0] = 1.0
     W /= W.sum(axis=1, keepdims=True)
     print("  pesos: %d rayos tapados, %d vertices con mandibula, %d con comisuras" %
-          (tapados, (W[:, B] > 0.05).sum(), (W[:, B + 1:].max(axis=1) > 0.05).sum()))
-    return W, [P + h for h in DEFORMAN] + BOCA
+          (tapados, (W[:, B] > 0.05).sum(), (W[:, B + 1:B + 3].max(axis=1) > 0.05).sum()))
+    return W, [P + h for h in DEFORMAN] + BOCA + [P + h for h in MANO]
 
 
 def poner_pesos(ob, arm, W, nombres):
@@ -639,7 +519,7 @@ def probar(arm, ob, h, carpeta):
 
 def main():
     print("Rig", NOMBRE)
-    bpy.ops.wm.open_mainfile(filepath=os.path.join(CARPETA, NOMBRE + "_limpio.blend"))
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(CARPETA, NOMBRE + "_modelo.blend"))
     for o in [o for o in bpy.data.objects if o.type == 'CAMERA']:
         bpy.data.objects.remove(o)
     ob = preparar_malla()
@@ -657,7 +537,11 @@ def main():
     E = aristas(ob)
     cara = medir_cara(c, Color(ob, c.arb))
     giro = huesos_boca(arm, cara)
-    W, nombres = calcular_pesos(arm, c, E, manos, cara, giro, lado_piernas(c.V, E, corte))
+    en_mano = np.zeros(len(c.V), dtype=bool)
+    for pol in ob.data.polygons:
+        if pol.material_index == 1:
+            en_mano[list(pol.vertices)] = True
+    W, nombres = calcular_pesos(arm, c, E, manos, cara, giro, lado_piernas(c.V, E, corte), en_mano)
     bpy.ops.object.mode_set(mode='OBJECT')
     poner_pesos(ob, arm, W, nombres)
 

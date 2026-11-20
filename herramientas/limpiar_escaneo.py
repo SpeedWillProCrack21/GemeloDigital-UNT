@@ -1,11 +1,13 @@
 # Limpieza de un escaneo de KIRI Engine: piso y restos sueltos, giro al frente, pies en el suelo y altura real.
-# Despues: huecos tapados, reduccion si pasa de 60 mil triangulos y textura a 2K. Se conservan malla y UV del escaneo.
+# Despues: huecos tapados, reduccion si pasa de 60 mil triangulos y textura a 2K con el color corregido.
+# Se conservan malla y UV del escaneo.
 # blender --background --factory-startup --python herramientas/limpiar_escaneo.py -- referencias/avatares.json Alonso salida_dir [--vista docs/img]
 
 import bpy
 import bmesh
 import json
 import math
+import numpy as np
 import os
 import sys
 
@@ -130,14 +132,46 @@ def reducir(ob, objetivo):
     print("  reducido a %d triangulos" % sum(len(p.vertices) - 2 for p in ob.data.polygons))
 
 
+def desenfocar(a, r):
+    """desenfoque gaussiano separable de una imagen (alto, ancho, canales)"""
+    x = np.arange(-3 * r, 3 * r + 1)
+    k = np.exp(-x * x / (2.0 * r * r))
+    k /= k.sum()
+    for eje in (0, 1):
+        a = np.apply_along_axis(lambda f: np.convolve(f, k, mode='same'), eje, a)
+    return a
+
+
+def corregir_color(img):
+    """El escaneo sale opaco: se estiran los niveles (igual en los tres canales, asi no cambia el tono),
+    se levantan un poco las sombras, se sube la saturacion y se enfoca."""
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)
+    rgb = px[:, :, :3].astype(np.float64)
+    lum = rgb @ np.array([0.299, 0.587, 0.114])
+    usado = lum > 0.03                                  # el fondo del atlas es negro
+    lo, hi = np.percentile(lum[usado], (0.5, 99.7))
+    rgb = np.clip((rgb - lo) / (hi - lo), 0, 1) ** 0.92
+    gris = (rgb @ np.array([0.299, 0.587, 0.114]))[:, :, None]
+    rgb = np.clip(gris + (rgb - gris) * 1.12, 0, 1)
+    rgb = np.clip(rgb + 0.45 * (rgb - desenfocar(rgb, 1.2)), 0, 1)
+    rgb[~usado] = 0
+    px[:, :, :3] = rgb
+    img.pixels.foreach_set(px.ravel())
+    print("  color: niveles %.2f-%.2f, sombras levantadas, saturacion +12 %%, enfoque" % (lo, hi))
+
+
 def textura_2k(ob, ruta):
-    """la textura del escaneo, llevada a 2048 x 2048 si era mas grande, guardada junto al avatar"""
+    """la textura del escaneo, llevada a 2048 x 2048 si era mas grande y con el color corregido"""
     for m in ob.data.materials:
         for n in m.node_tree.nodes:
             if n.type == 'TEX_IMAGE' and n.image:
                 img = n.image
                 if img.size[0] > TEXTURA:
                     img.scale(TEXTURA, TEXTURA)
+                corregir_color(img)
                 img.filepath_raw = ruta
                 img.file_format = 'JPEG'
                 img.save()

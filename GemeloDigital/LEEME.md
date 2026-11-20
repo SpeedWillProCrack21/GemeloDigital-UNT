@@ -95,7 +95,7 @@ sin precálculo; sirve para comparar). `--sin-trazado`, `--calidad` y `--ventana
 |---|---|---|---|
 | 1280×720 | 277 a 386 fps | 164 a 314 fps | 11 a 17 fps |
 | 1920×1080 | 171 a 285 fps | 100 a 199 fps | — |
-| 1920×1080, con los 4 avatares (25 × 30 mil triángulos) | 181 a 315 fps | 109 a 239 fps | — |
+| 1920×1080, con los 4 avatares (25 × 23 600 triángulos) | — | 111 a 235 fps | — |
 
 Otras optimizaciones medidas: pasada previa de profundidad (el shader caro corre una vez por píxel visible), recorte
 por frustum (los 6 planos se sacan de `P·V`; una caja queda fuera si su esquina más adentro de algún plano cae
@@ -110,10 +110,10 @@ fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más
 ## Avatares de los integrantes
 | Integrante | Altura | Triángulos | Observaciones del escaneo |
 |---|---|---|---|
-| Alonso (brigadista) | 1.68 m | 30 000 | brazos en T; el escaneo perdió las manos (los antebrazos terminan antes de la muñeca) |
-| Fernando | 1.71 m | 30 000 | brazos a 30° bajo la horizontal, manos cortas; rodillas juntas |
-| Sanguinetti | 1.72 m | 30 000 | lentes; camisa larga; vino girado 135° |
-| Charlie | 1.68 m | 30 000 | brazos en A; el piso del escaneo vino inclinado |
+| Alonso (brigadista) | 1.68 m | 23 600 | brazos en T; el escaneo perdió las manos (los antebrazos terminan antes de la muñeca) |
+| Fernando | 1.71 m | 23 600 | brazos a 30° bajo la horizontal, manos en punta; rodillas juntas |
+| Sanguinetti | 1.72 m | 23 600 | lentes; camisa larga de mangas anchas; vino girado 135° |
+| Charlie | 1.68 m | 23 700 | brazos en A; el piso del escaneo vino inclinado; tela suelta entre las piernas |
 
 **Captura.** Cada integrante se escaneó con KIRI Engine (fotogrametría con el celular, de pie y quieto). El escaneo
 crudo está en `recursos/escaneos/<nombre>/` (OBJ, MTL y textura JPG).
@@ -125,14 +125,38 @@ crudo está en `recursos/escaneos/<nombre>/` (OBJ, MTL y textura JPG).
    en z = 0 y escala a la altura real de cada uno.
 3. Huecos (coronilla, plantas de los pies) tapados; cada vértice de la tapa toma la UV del borde, así sale del color
    del pelo o del zapato.
-4. Se reduce a 55 mil triángulos y la textura queda en 2048 × 2048.
+4. Se reduce a 55 mil triángulos y la textura queda en 2048 × 2048 con el color corregido: niveles estirados igual
+   en los tres canales (no cambia el tono), sombras levantadas (gamma 0.92), saturación +12 % y enfoque.
 
-Se probó rehacer la malla (remallado por vóxeles de 6 mm, UV automáticas y horneado de la textura original), pero las
-UV automáticas partían la superficie en miles de islas y el color salía como ruido; por eso se conservan la malla y
-las UV de KIRI. Vistas de control: `docs/img/avatares_limpios.jpg`.
+**Modelo nuevo** (`herramientas/modelar_avatar.py`, `herramientas/mano.py`, `herramientas/cuerpo.py`). El escaneo sirve
+de base, pero se rehace la malla:
+1. Manos: la escaneada se borra desde un poco antes de la muñeca (se recorre la malla desde la punta de los dedos solo
+   por vértices pasado el corte, así no se toca el muslo que está al lado). En su lugar va una mano modelada: palma
+   (envolvente convexa entre la muñeca y la línea de nudillos) y una cápsula por falange con medidas de una mano adulta
+   (dedos con flexión relajada de 12°, 20° y 12°), unidas con un remallado por vóxeles de 1.2 mm y suavizadas.
+   Alonso no tiene manos en el escaneo: se le agrega el tramo de antebrazo que falta hasta la muñeca (a 0.332 H del
+   hombro). Color de piel: el del antebrazo junto al corte (si es piel) promediado con el de las mejillas.
+2. Telas entre las piernas: debajo de la entrepierna, una cara de un volumen sólido tiene, hacia adentro, el otro lado
+   del volumen (un rayo que choca por detrás); las telas sueltas no, y se borran. Las piernas que se tocaban se separan
+   con una franja de 12 mm en el medio.
+3. Retopología: la superficie se cierra (cada hueco aparte; uno que va de una pierna a la otra no se tapa, sería una
+   cortina), se reduce por colapso de aristas a 10 mil cuadriláteros parejos (triángulos unidos de a dos) y se suaviza
+   un poco para quitar bultos chicos.
+4. UV nuevas: se calculan sobre una copia muy suavizada (con los bultos del escaneo el corte automático hacía miles de
+   islas chicas que perdían el color) y se copian a la malla real, que tiene la misma topología.
+5. Textura: se hornea en Cycles el color del escaneo sobre las UV nuevas (rayos desde la malla nueva hacia la del
+   escaneo, con la fuente como emisión para leer el color sin luces). Donde el rayo no encuentra escaneo (las tapas)
+   se rellena con el promedio de los píxeles vecinos.
+
+Dos intentos que no sirvieron:
+- **Remallado por vóxeles del cuerpo:** envuelve la superficie del escaneo en una capa doble (por dentro y por fuera, a
+  milímetros), y al proyectarla aparecían rayas.
+- **QuadriFlow:** rechazó la malla.
+
+Vistas de control: `docs/img/avatares_modelo.jpg`.
 
 **Rig propio** (`herramientas/rig_escaneo.py`, Blender 5.3, salida `recursos/avatares/<nombre>/<nombre>.fbx`):
-1. Malla a 30 mil triángulos; la cabeza se reduce menos (ahí van la boca y los visemas).
+1. Malla del modelo nuevo: unos 23 600 triángulos (cuerpo y dos manos de 1800).
 2. Esqueleto de Mixamo (65 huesos, sin las telas del personaje original) escalado a la altura. Cada hueso que se mueve
    gira con la rotación mínima entre su dirección vieja y la nueva, así conserva el giro propio de Mixamo y sirven las
    animaciones de Mixamo.
@@ -140,10 +164,12 @@ las UV de KIRI. Vistas de control: `docs/img/avatares_limpios.jpg`.
    - **Tronco:** cadera, columna, cuello y cabeza se trasladan y estiran, pero conservan las direcciones del original.
      Las animaciones dan rotaciones absolutas: si la columna siguiera la panza del escaneo, al animar la cadera giraría.
    - **Hombro:** ancho del pecho hasta el primer hueco con el brazo; altura y profundidad desde la línea del brazo.
-   - **Brazo:** la punta de los dedos es el vértice más lejano del hombro dentro de un cono hacia afuera. Codo y muñeca
-     son el centro del brazo (promedio de un anillo de vértices) a 0.423 y 0.755 del largo, por las proporciones
-     humanas (hombro-codo 0.186 H, codo-muñeca 0.146 H, mano 0.108 H). Si el brazo es más corto de lo normal (escaneo
-     sin mano), van a su distancia normal del hombro.
+   - **Brazo** (lo mide `modelar_avatar.py` y lo guarda en `<nombre>_medidas.json`): la punta de los dedos es el
+     vértice más lejano del hombro dentro de un cono hacia afuera. Codo y muñeca son el centro del brazo (promedio de
+     un anillo de vértices) a 0.423 y 0.755 del largo, por las proporciones humanas (hombro-codo 0.186 H, codo-muñeca
+     0.146 H, mano 0.108 H). Si el brazo es más corto de lo normal (escaneo sin mano), van a su distancia normal del
+     hombro.
+   - **Dedos:** los 15 huesos de los dedos de Mixamo van a las articulaciones de la mano modelada.
    - **Piernas:** centro de la rebanada de cada pierna a la altura del muslo, la rodilla y el tobillo.
    - **Pie:** el punto más adelantado del pie.
 4. Pesos propios. Para cada vértice:
@@ -152,10 +178,12 @@ las UV de KIRI. Vistas de control: `docs/img/avatares_limpios.jpg`.
      al torso, mano junto al muslo);
    - no se cruzan los lados izquierdo y derecho;
    - peso = 1/(d + 0.01)^4;
-   - se suaviza 6 veces con los vecinos de la malla y quedan los 4 mayores, normalizados.
-5. Piernas: donde las rodillas o los muslos se tocaban en el escaneo, la malla une una pierna con la otra y al caminar
-   se estiraba como una falda. Por eso se borran las caras de una franja de 8 mm en el medio, debajo de la entrepierna,
-   y cada pierna es una pieza aparte.
+   - si los rayos dejan solo un hueso mucho más lejano que el más cercano (tela suelta de una manga ancha), mandan los
+     dos más cercanos;
+   - se suaviza 6 veces con los vecinos de la malla y quedan los 4 mayores, normalizados;
+   - las manos modeladas van solo al antebrazo, la mano y las falanges de su lado, por distancia: los dedos se mueven
+     con las animaciones de Mixamo.
+5. Piernas: cada pierna es una pieza aparte (las separó el modelo nuevo); los pesos de una no pasan a la otra.
 6. Boca:
    - el mentón es donde el perfil de la cara avanza de golpe (rayos desde adelante);
    - la boca va entre el mentón y la punta de la nariz; si el color de la textura muestra una línea oscura entre los
@@ -179,7 +207,8 @@ cerrada y abierta.
   a la duración del audio. `F7` hace hablar al agente seleccionado.
 
 Simplificaciones de los avatares:
-- Las manos son un bloque (los dedos están en el esqueleto, pero sin pesos).
+- Las manos son modeladas (no salen del escaneo) y de un solo color de piel; la cara y la ropa sí son del escaneo, con
+  la luz que había al escanear.
 - La ropa se deforma con el cuerpo, sin simulación de tela.
 - No hay interior de la boca: al abrirla se estira la textura.
 - Entre los muslos queda la costura del corte.

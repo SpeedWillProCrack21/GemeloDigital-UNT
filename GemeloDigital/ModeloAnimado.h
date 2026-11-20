@@ -164,6 +164,7 @@ private:
                 mat->texColor = textura(color, true);
                 mat->texNormal = textura(fm->fbx.normal_map.texture, false);
                 if (mat->texColor) mat->color = glm::vec3(1.0f);
+                else if (fm->fbx.diffuse_color.has_value) mat->color = v3(fm->fbx.diffuse_color.value_vec3);   // manos modeladas: color de piel
             }
             Parte p = { new Malla(vertices, indices, &pesos), mat };
             partes.push_back(p);

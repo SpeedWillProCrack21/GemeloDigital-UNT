@@ -28,3 +28,5 @@ Imagenes referencias UNIVERSIDAD/
 
 # intermedios de los avatares (se regeneran con herramientas/limpiar_escaneo.py)
 GemeloDigital/recursos/avatares/*/*_limpio.blend
+GemeloDigital/recursos/avatares/*/*_modelo.blend
+__pycache__/
