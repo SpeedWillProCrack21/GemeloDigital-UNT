@@ -161,8 +161,10 @@ Vistas de control: `docs/img/avatares_modelo.jpg`.
    gira con la rotación mínima entre su dirección vieja y la nueva, así conserva el giro propio de Mixamo y sirven las
    animaciones de Mixamo.
 3. Articulaciones medidas en el escaneo:
-   - **Tronco:** cadera, columna, cuello y cabeza se trasladan y estiran, pero conservan las direcciones del original.
-     Las animaciones dan rotaciones absolutas: si la columna siguiera la panza del escaneo, al animar la cadera giraría.
+   - **Tronco:** cadera, columna, cuello y cabeza se trasladan y estiran, pero conservan el eje de cada hueso del
+     original (el eje de Mixamo no apunta exactamente al hueso siguiente: en el cuello hay 18° de diferencia). Las
+     animaciones dan rotaciones absolutas; con el eje cambiado, al animar se enderezaba el cuello y la cabeza quedaba
+     inclinada hacia atrás.
    - **Hombro:** ancho del pecho hasta el primer hueco con el brazo; altura y profundidad desde la línea del brazo.
    - **Brazo** (lo mide `modelar_avatar.py` y lo guarda en `<nombre>_medidas.json`): la punta de los dedos es el
      vértice más lejano del hombro dentro de un cono hacia afuera. Codo y muñeca son el centro del brazo (promedio de
@@ -182,7 +184,9 @@ Vistas de control: `docs/img/avatares_modelo.jpg`.
      dos más cercanos;
    - se suaviza 6 veces con los vecinos de la malla y quedan los 4 mayores, normalizados;
    - las manos modeladas van solo al antebrazo, la mano y las falanges de su lado, por distancia: los dedos se mueven
-     con las animaciones de Mixamo.
+     con las animaciones de Mixamo;
+   - la cara (del mentón para arriba y delante de la articulación de la mandíbula) es solo de la cabeza y de los huesos
+     de la boca: si compartía peso con el cuello, al girar la cabeza la parte de abajo de la cara se torcía.
 5. Piernas: cada pierna es una pieza aparte (las separó el modelo nuevo); los pesos de una no pasan a la otra.
 6. Boca:
    - el mentón es donde el perfil de la cara avanza de golpe (rayos desde adelante);

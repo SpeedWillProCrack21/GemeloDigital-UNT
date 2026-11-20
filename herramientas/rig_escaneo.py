@@ -183,8 +183,11 @@ def objetivos_cuerpo(arm, c, alto0):
 
     obj = {}
     cadena = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "HeadTop_End"]
+    # el eje de cada hueso de Mixamo no apunta exactamente al hueso siguiente (el cuello se inclina 18 grados
+    # respecto de la linea cuello-cabeza): se conserva el eje original y solo cambia el largo
     for a, b in zip(cadena, cadena[1:]):
-        obj[a] = (J[a], J[b])
+        eje = (eb[P + a].tail - eb[P + a].head).normalized()
+        obj[a] = (J[a], J[a] + eje * (J[b] - J[a]).length)
     obj["HeadTop_End"] = (J["HeadTop_End"], J["HeadTop_End"] + Vector((0, 0, 0.08)))
 
     # brazos y manos: los midio modelar_avatar.py (la mano es modelada, sus articulaciones son conocidas)
@@ -365,6 +368,14 @@ def calcular_pesos(arm, c, E, manos, cara, giro, pieza, en_mano):
     # boca: mandibula bajo la linea de los labios y comisuras; le quitan peso a la cabeza y al cuello
     menton, boca, yb = cara["menton"], cara["boca"], cara["yb"]
     x, y, z = V[:, 0], V[:, 1], V[:, 2]
+    # la cara (del menton para arriba, delante de la articulacion de la mandibula) es solo de la cabeza:
+    # si comparte peso con el cuello, al girar la cabeza en la animacion la parte de abajo se tuerce
+    cara_v = (z > menton - 0.005) & (y < giro.y + 0.01) & (np.abs(x) < 0.09)
+    iH = DEFORMAN.index("Head")
+    for nom in ("Neck", "Spine2", "Spine1", "LeftShoulder", "RightShoulder"):
+        j = DEFORMAN.index(nom)
+        W[cara_v, iH] += W[cara_v, j]
+        W[cara_v, j] = 0.0
     mand = suave(boca + 0.002, boca - 0.010, z) * suave(giro.y + 0.01, giro.y - 0.02, y) \
         * suave(menton - 0.045, menton - 0.012, z) * suave(0.068, 0.048, np.abs(x)) * (z > menton - 0.06)
     com = np.zeros((n, 2))
