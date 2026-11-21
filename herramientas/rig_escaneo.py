@@ -22,6 +22,10 @@ import lentes
 args = sys.argv[sys.argv.index("--") + 1:]
 CONFIG, NOMBRE = args[0], args[1]
 VISTA = args[args.index("--vista") + 1] if "--vista" in args else None
+# para probar un intento sin tocar recursos/avatares: otra textura de la cara, otros lentes y otro .fbx de salida
+OTRA_CARA = os.path.abspath(args[args.index("--cara") + 1]) if "--cara" in args else None
+OTROS_LENTES = os.path.abspath(args[args.index("--lentes") + 1]) if "--lentes" in args else None
+OTRA_SALIDA = os.path.abspath(args[args.index("--salida") + 1]) if "--salida" in args else None
 
 cfg = json.load(open(CONFIG, encoding="utf-8"))
 A = next(a for a in cfg["avatares"] if a["nombre"] == NOMBRE)
@@ -447,9 +451,10 @@ def poner_pesos(ob, arm, W, nombres):
     ob.matrix_parent_inverse = arm.matrix_world.inverted()
 
 
-def poner_lentes(ob):
-    """si el integrante usa lentes (<N>_lentes.json, de proyectar_foto.py) se modelan y van enteros a la cabeza"""
-    ruta = os.path.join(CARPETA, NOMBRE + "_lentes.json")
+def poner_lentes(ob, arm):
+    """si el integrante usa lentes (<N>_lentes.json) se modelan como objeto aparte, pesados enteros al hueso de la
+    cabeza (la malla del avatar no cambia)"""
+    ruta = OTROS_LENTES or os.path.join(CARPETA, NOMBRE + "_lentes.json")
     if not os.path.exists(ruta):
         return
     geo = json.load(open(ruta))
@@ -464,11 +469,11 @@ def poner_lentes(ob):
     cabeza = next(g.name for g in ob.vertex_groups if g.name.split(":")[-1] == "Head")
     lo.vertex_groups.new(name=cabeza).add([v.index for v in lo.data.vertices], 1.0, 'REPLACE')
     print("  lentes: %d triangulos" % sum(len(f.vertices) - 2 for f in lo.data.polygons))
-    bpy.ops.object.select_all(action='DESELECT')
-    lo.select_set(True)
-    ob.select_set(True)
-    bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.join()
+    md = lo.modifiers.new("Armature", 'ARMATURE')
+    md.object = arm
+    lo.parent = arm
+    lo.matrix_parent_inverse = arm.matrix_world.inverted()
+    return lo
 
 
 # ---------------------------------------------------------------- prueba visual
@@ -615,7 +620,12 @@ def main():
     W, nombres = calcular_pesos(arm, c, E, manos, cara, giro, lado_piernas(c.V, E, corte), en_mano, labio_inf, interior, dientes_inf)
     bpy.ops.object.mode_set(mode='OBJECT')
     poner_pesos(ob, arm, W, nombres)
-    poner_lentes(ob)
+    lo = poner_lentes(ob, arm)
+    if OTRA_CARA:
+        for img in bpy.data.images:
+            if img.filepath and os.path.basename(img.filepath) == NOMBRE + "_cara.jpg":
+                img.filepath = OTRA_CARA
+                img.reload()
 
     if VISTA:
         os.makedirs(VISTA, exist_ok=True)
@@ -625,8 +635,10 @@ def main():
     bpy.ops.object.select_all(action='DESELECT')
     arm.select_set(True)
     ob.select_set(True)
+    if lo:
+        lo.select_set(True)
     bpy.context.view_layer.objects.active = arm
-    ruta = os.path.join(CARPETA, NOMBRE + ".fbx")
+    ruta = OTRA_SALIDA or os.path.join(CARPETA, NOMBRE + ".fbx")
     bpy.ops.export_scene.fbx(filepath=ruta, use_selection=True, object_types={'ARMATURE', 'MESH'},
                              add_leaf_bones=False, bake_anim=False, path_mode='COPY', embed_textures=True,
                              primary_bone_axis='Y', secondary_bone_axis='X', mesh_smooth_type='FACE')

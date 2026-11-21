@@ -87,7 +87,10 @@ def construir(nombre, geo, material):
     medio = 0.5 * (a + b) + (0, -0.001, 0.0015)
     barra(bm, [a, 0.5 * (a + medio), medio, 0.5 * (medio + b), b], w * 0.8, f)
     # patillas: de la bisagra hacia atras, por encima de la oreja, y bajan detras de ella
-    for h, o, sx in ((geo["bisagras"][0], geo["orejas"][0], -1), (geo["bisagras"][1], geo["orejas"][1], 1)):
+    if "patillas" in geo:          # camino ya calculado a 4 mm de la cabeza (proyectar_cara.py)
+        for camino in geo["patillas"]:
+            barra(bm, camino, w * 0.8, 0.003)
+    for h, o, sx in [] if "patillas" in geo else ((geo["bisagras"][0], geo["orejas"][0], -1), (geo["bisagras"][1], geo["orejas"][1], 1)):
         h = np.array(h) + (0, f, 0)
         o = np.array(o)
         sobre = np.array([o[0] - sx * 0.006, o[1] + 0.006, o[2] + 0.004])
