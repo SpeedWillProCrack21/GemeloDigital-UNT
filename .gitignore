@@ -35,3 +35,7 @@ __pycache__/
 referencias/fotos_cara/
 GemeloDigital/recursos/avatares/*/*_mapas.npz
 GemeloDigital/recursos/avatares/*/*_mascara_foto.jpg
+
+# respaldos de los avatares antes de cada intento (ya estan en el historial) y comparaciones con fotos de la cara
+GemeloDigital/recursos/escaneos/*/respaldo_original/
+GemeloDigital/recursos/escaneos/*/intentos/*_con_fotos.jpg

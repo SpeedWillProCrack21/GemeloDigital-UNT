@@ -1,0 +1,65 @@
+# Render de la cabeza de un avatar desde tres vistas (frente, 45 grados a su izquierda y 45 a su derecha), fondo
+# negro y luz pareja, en una sola tira. Sirve para ver la cara antes y despues de cada cambio.
+# blender --background --factory-startup --python herramientas/render_cabeza.py -- Alonso [modelo.fbx] [salida.png]
+# Por defecto toma recursos/avatares/<N>/<N>.fbx y deja recursos/escaneos/<N>/intentos/diagnostico_<N>.png
+
+import bpy
+import json
+import math
+import os
+import sys
+import numpy as np
+from mathutils import Vector
+
+LADO = 600          # pixeles de cada vista
+DISTANCIA = 0.75    # metros de la camara al centro de la cabeza
+
+arg = sys.argv[sys.argv.index("--") + 1:]
+N = arg[0]
+base = os.path.abspath("GemeloDigital/recursos")
+fbx = os.path.abspath(arg[1]) if len(arg) > 1 else os.path.join(base, "avatares", N, N + ".fbx")
+salida = os.path.abspath(arg[2]) if len(arg) > 2 else os.path.join(base, "escaneos", N, "intentos", "diagnostico_%s.png" % N)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.fbx(filepath=fbx)
+cara = json.load(open(os.path.join(base, "avatares", N, N + "_medidas.json")))["cara"]
+centro = Vector((cara["x0"], cara["yb"] + 0.09, cara["boca"] + 0.06))
+
+sc = bpy.context.scene
+sc.render.engine = 'BLENDER_WORKBENCH'
+sc.display.shading.color_type = 'TEXTURE'
+sc.display.shading.light = 'STUDIO'
+sc.display.shading.show_specular_highlight = False
+sc.world = bpy.data.worlds.new("fondo")
+sc.world.color = (0, 0, 0)
+sc.render.resolution_x = sc.render.resolution_y = LADO
+sc.render.image_settings.file_format = 'PNG'
+sc.view_settings.view_transform = 'Standard'
+
+# el avatar mira hacia -y; su izquierda es +x
+vistas = []
+for nombre, ang in (("frente", 0), ("izq", 45), ("der", -45)):
+    a = math.radians(ang)
+    pos = centro + Vector((math.sin(a), -math.cos(a), 0)) * DISTANCIA
+    cd = bpy.data.cameras.new(nombre)
+    cd.lens = 85
+    cam = bpy.data.objects.new(nombre, cd)
+    cam.location = pos
+    cam.rotation_euler = (centro - pos).to_track_quat('-Z', 'Y').to_euler()
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    archivo = salida[:-4] + "_" + nombre + ".png"
+    sc.render.filepath = archivo
+    bpy.ops.render.render(write_still=True)
+    img = bpy.data.images.load(archivo)
+    vistas.append(np.array(img.pixels[:]).reshape(LADO, LADO, 4))
+    bpy.data.images.remove(img)
+    os.remove(archivo)
+
+tira = np.concatenate(vistas, axis=1)
+img = bpy.data.images.new("tira", 3 * LADO, LADO, alpha=True)
+img.pixels[:] = tira.ravel()
+img.filepath_raw = salida
+img.file_format = 'PNG'
+img.save()
+print("vistas guardadas en", salida)
