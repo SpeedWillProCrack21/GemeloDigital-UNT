@@ -143,8 +143,9 @@ de base, pero se rehace la malla:
    cortina), se reduce por colapso de aristas a una malla pareja de cuadriláteros (triángulos unidos de a dos) y se
    suaviza un poco para quitar bultos chicos. La cabeza (del cuello para arriba) casi no se reduce ni se suaviza:
    conserva unas 7 mil caras del escaneo para nariz, labios y ojos.
-4. Boca: la malla se corta en la línea de los labios, entre las comisuras (plano z = boca), para que la mandíbula baje
-   el labio de abajo sin estirar la piel. Detrás de los labios se agregan el interior de la boca (oscuro) y los dientes
+4. Boca: la malla se corta en la línea de los labios, entre las comisuras (plano z = boca, con tolerancia de 1 µm: con
+   0.4 mm un vértice casi sobre el plano quedaba sin cortar y al abrir la boca se estiraba una cuña de piel), para que
+   la mandíbula baje el labio de abajo sin estirar la piel. Detrás de los labios se agregan el interior de la boca (oscuro) y los dientes
    de arriba y de abajo. La boca se busca en el perfil y en el color de la textura, centrada en la punta de la nariz
    (el escaneo no siempre queda en x = 0). En Alonso y Fernando la sombra bajo el labio inferior engañaba a la
    detección: la altura de la línea de los labios se midió a mano sobre el render (`boca` en `referencias/avatares.json`).
@@ -176,6 +177,9 @@ textura de la cara:
      reproyección (1205 px, error medio 5.4 px, cámara a 0.34 m de la cara);
    - cada píxel de la cara se proyecta en la foto y toma su color si esa parte mira a la cámara (normal contra
      dirección de vista) y no la tapa otra (prueba de profundidad);
+   - en la foto solo vale la zona de la cara: la envolvente convexa de los píxeles de piel (color en YCrCb) alrededor
+     de los puntos marcados, achicada en el borde. Así el contorno de la cara de la foto y el fondo no caen sobre la
+     mejilla del modelo, que es un poco más ancha;
    - el color de la foto se acerca al de la textura del escaneo (media y desviación por canal) y se mezcla con un
      peso suave: solo la cara, de la ceja al mentón; en sienes y pelo la forma no calza con la foto y queda el
      escaneo.
@@ -223,8 +227,9 @@ Orden para rehacer un avatar: `limpiar_escaneo.py` → `modelar_avatar.py` → (
    - la boca va entre el mentón y la punta de la nariz; si el color de la textura muestra una línea oscura entre los
      labios cerca de esa altura, se usa esa línea;
    - huesos nuevos `Mandibula` (gira delante de la oreja) y `ComisuraIzq`/`ComisuraDer`, hijos de `Head`;
-   - entre las comisuras el borde de abajo del corte es todo de la mandíbula y el de arriba de la cabeza; hacia los
-     costados y el cuello los pesos pasan con curvas suaves;
+   - entre las comisuras el borde de abajo del corte es de la mandíbula y el de arriba de la cabeza; cerca de los labios
+     la mandíbula tira cada vez menos hacia las comisuras (1 − 0.95·(d/w)^1.6), así la boca abre en forma de lente,
+     cerrada en las puntas; hacia los costados y el cuello los pesos pasan con curvas suaves;
    - el interior de la boca y los dientes de abajo siguen a la mandíbula; los de arriba, a la cabeza.
 
 `docs/img/avatares_rig.jpg` muestra, para cada uno, las articulaciones sobre la malla, una pose de caminata y la boca

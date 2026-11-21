@@ -369,17 +369,18 @@ def abrir_boca(ob, cara):
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     bm.normal_update()
+    # todas las caras de la zona de los labios, miren adelante o de costado (en las comisuras el labio dobla)
     zona = [f for f in bm.faces if abs(f.calc_center_median().x - x0) < w + 0.01
-            and abs(f.calc_center_median().z - zb) < 0.012 and f.calc_center_median().y < yb + 0.025 and f.normal.y < -0.2]
+            and abs(f.calc_center_median().z - zb) < 0.012 and f.calc_center_median().y < yb + 0.035]
     geom = list({v for f in zona for v in f.verts}) + list({e for f in zona for e in f.edges}) + zona
-    res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, zb), plane_no=(0, 0, 1), dist=0.0004)
+    res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, zb), plane_no=(0, 0, 1), dist=0.000001)
     cortes = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)
-              and all(abs(v.co.x - x0) < w and v.co.y < yb + 0.025 for v in e.verts)]
+              and all(abs(v.co.x - x0) < w and v.co.y < yb + 0.035 for v in e.verts)]
     bmesh.ops.split_edges(bm, edges=cortes)
     bm.verts.index_update()
     abajo = []
     for v in bm.verts:
-        if abs(v.co.z - zb) < 0.0005 and abs(v.co.x - x0) < w and v.co.y < yb + 0.025 and v.link_faces:
+        if abs(v.co.z - zb) < 0.0005 and abs(v.co.x - x0) < w and v.co.y < yb + 0.035 and v.link_faces:
             if np.mean([f.calc_center_median().z for f in v.link_faces]) < zb:
                 abajo.append(v.index)
     bm.to_mesh(ob.data)

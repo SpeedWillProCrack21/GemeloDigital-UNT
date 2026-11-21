@@ -24,6 +24,25 @@ def suave(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+def mascara_cara(foto, p2):
+    """zona de la cara en la foto: envolvente convexa de los pixeles de piel (color en YCrCb) alrededor de los
+    puntos marcados; asi quedan adentro ojos, cejas, lentes y boca, y el contorno y el fondo quedan afuera.
+    Despues se achica el borde y se suaviza."""
+    alto, ancho = foto.shape[:2]
+    ycc = cv2.cvtColor(foto, cv2.COLOR_BGR2YCrCb)
+    piel = cv2.inRange(ycc, (40, 133, 77), (255, 175, 130))
+    piel = cv2.morphologyEx(piel, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+    cx = p2[:, 0].mean()
+    caja = np.zeros_like(piel)
+    caja[max(0, int(p2[:, 1].min() - 120)):int(p2[:, 1].max() + 170), max(0, int(cx - 240)):int(cx + 240)] = 255
+    ys, xs = np.nonzero(piel & caja)
+    casco = cv2.convexHull(np.stack([xs, ys], 1).astype(np.int32))
+    lleno = np.zeros((alto, ancho), np.uint8)
+    cv2.fillConvexPoly(lleno, casco, 255)
+    lleno = cv2.erode(lleno, np.ones((21, 21), np.uint8))
+    return cv2.GaussianBlur(lleno, (0, 0), 9).astype(np.float64) / 255.0
+
+
 def camara(p3, p2, ancho, alto):
     """pose y focal de la foto: se prueba cada focal y queda la de menor error de reproyeccion"""
     mejor = None
@@ -97,7 +116,9 @@ def main():
     F = foto.astype(np.float64)
     color = (F[y0, x0] * (1 - fx) * (1 - fy) + F[y0, x0 + 1] * fx * (1 - fy)
              + F[y0 + 1, x0] * (1 - fx) * fy + F[y0 + 1, x0 + 1] * fx * fy)
-    peso = suave(0.35, 0.75, frente) * visible * dentro
+    masc = mascara_cara(foto, p2)
+    cv2.imwrite(os.path.join(CARPETA, NOMBRE + "_mascara_foto.jpg"), (masc * 255).astype(np.uint8))
+    peso = suave(0.35, 0.75, frente) * visible * dentro * masc[y0, x0]
     # solo la cara: del menton para arriba y sin la parte de atras de la cabeza
     x0 = float(np.median(p3[:, 0]))
     zc = float(p3[:, 2].max())                      # altura de las cejas

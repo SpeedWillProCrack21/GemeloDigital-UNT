@@ -386,6 +386,10 @@ def calcular_pesos(arm, c, E, manos, cara, giro, pieza, en_mano, labio_inf, inte
     nitido = ((z < boca - 0.0002) | labio_inf).astype(float)
     blando = suave(boca + 0.002, boca - 0.010, z)
     t = suave(w, w + 0.012, np.abs(x - x0))
+    # cerca de los labios la mandibula tira cada vez menos hacia las comisuras: la boca abre en forma de lente,
+    # cerrada en las puntas como una boca de verdad, y la piel de la comisura no se estira en un triangulo
+    lente = 1.0 - 0.95 * np.clip(np.abs(x - x0) / w, 0, 1) ** 1.6 * suave(boca - 0.014, boca, z)
+    nitido = nitido * lente
     mand = ((1 - t) * nitido + t * blando) * suave(giro.y + 0.01, giro.y - 0.02, y) \
         * suave(menton - 0.045, menton - 0.012, z) * suave(0.068, 0.048, np.abs(x - x0)) * (z > menton - 0.06)
     com = np.zeros((n, 2))

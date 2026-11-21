@@ -34,3 +34,4 @@ __pycache__/
 # fotos de la cara de los integrantes: datos personales, no se suben
 referencias/fotos_cara/
 GemeloDigital/recursos/avatares/*/*_mapas.npz
+GemeloDigital/recursos/avatares/*/*_mascara_foto.jpg
