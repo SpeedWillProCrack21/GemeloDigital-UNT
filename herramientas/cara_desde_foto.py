@@ -1,5 +1,6 @@
-# Primera parte de la cara desde una foto: en Blender se saca, para cada pixel de la textura de la cabeza,
-# su posicion y su normal en el modelo, y la posicion 3D de los puntos marcados (con un rayo desde adelante).
+# Primera parte de la cara desde fotos: en Blender se saca, para cada pixel de la textura de la cabeza, su
+# posicion y su normal en el modelo, y la posicion 3D de los puntos marcados a mano (referencias/cara_<N>.json):
+# los de la cara con un rayo desde adelante; los de las orejas con un rayo desde el costado.
 # blender --background --factory-startup --python herramientas/cara_desde_foto.py -- Alonso
 # Salida: recursos/avatares/<N>/<N>_mapas.npz (no se sube; lo usa proyectar_foto.py)
 
@@ -52,13 +53,19 @@ def main():
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     arb = BVHTree.FromBMesh(bm)
-    p3 = []
-    for p in datos["puntos"]:
-        x, z = p["modelo"]
-        hit = arb.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)), 2.0)
-        p3.append([x, hit[0].y, z])
+    nombres, p3 = [], []
+    for nom, v in datos["modelo"].items():
+        if isinstance(v, dict):
+            sx = v["lado"]
+            y, z = v["yz"]
+            hit = arb.ray_cast(Vector((sx * 1.0, y, z)), Vector((-sx, 0, 0)), 2.0)
+        else:
+            x, z = v
+            hit = arb.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)), 2.0)
+        nombres.append(nom)
+        p3.append(list(hit[0]))
     np.savez_compressed(os.path.join(CARPETA, NOMBRE + "_mapas.npz"), pos=pos[:, :, :3], nor=nor[:, :, :3],
-                        usado=pos[:, :, 3], puntos3d=np.array(p3))
+                        nombres=np.array(nombres), puntos3d=np.array(p3))
     print("mapas de la cabeza y %d puntos 3D -> %s_mapas.npz" % (len(p3), NOMBRE))
 
 

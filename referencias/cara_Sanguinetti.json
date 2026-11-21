@@ -1,0 +1,35 @@
+{
+  "_nota": "Jean Sanguinetti. Puntos marcados a mano. modelo: (x, z) en metros sobre el render frontal (la y la da un rayo desde adelante); los de oreja: lado (+1 izquierda del personaje, -1 derecha), (y, z) sobre el render de costado (la x la da un rayo desde ese lado). fotos: pixeles (x, y) en cada foto. Las fotos (camara trasera, sin espejo) no se suben: referencias/fotos_cara/ esta en .gitignore.",
+  "modelo": {
+    "comisura derecha":   [-0.0194, 1.4979],
+    "comisura izquierda": [ 0.0352, 1.4992],
+    "centro de la boca":  [ 0.0079, 1.4966],
+    "fosa nasal derecha": [-0.0038, 1.5226],
+    "fosa nasal izquierda": [0.0209, 1.5239],
+    "pupila derecha":     [-0.0207, 1.5694],
+    "pupila izquierda":   [ 0.0391, 1.5689],
+    "ceja derecha":       [-0.0259, 1.5855],
+    "ceja izquierda":     [ 0.0482, 1.5811],
+    "oreja derecha arriba":   { "lado": -1, "yz": [-0.0234, 1.5902] },
+    "oreja derecha lobulo":   { "lado": -1, "yz": [-0.0364, 1.5317] },
+    "oreja derecha trago":    { "lado": -1, "yz": [-0.0312, 1.5551] },
+    "oreja izquierda arriba": { "lado":  1, "yz": [-0.0364, 1.5837] },
+    "oreja izquierda lobulo": { "lado":  1, "yz": [-0.0442, 1.5278] },
+    "oreja izquierda trago":  { "lado":  1, "yz": [-0.0403, 1.5538] }
+  },
+  "fotos": [
+    { "archivo": "referencias/fotos_cara/Sanguinetti/frente.jpg", "espejo": false, "puntos": {
+        "comisura derecha": [485, 957], "comisura izquierda": [680, 957], "centro de la boca": [580, 962],
+        "fosa nasal derecha": [535, 867], "fosa nasal izquierda": [630, 865],
+        "pupila derecha": [472, 725], "pupila izquierda": [680, 727],
+        "ceja derecha": [465, 657], "ceja izquierda": [695, 655] } },
+    { "archivo": "referencias/fotos_cara/Sanguinetti/tres_der.jpg", "espejo": false, "puntos": {
+        "comisura derecha": [677, 933], "centro de la boca": [750, 927], "fosa nasal derecha": [690, 830],
+        "pupila derecha": [630, 697], "ceja derecha": [617, 627],
+        "oreja derecha arriba": [320, 700], "oreja derecha lobulo": [350, 887], "oreja derecha trago": [360, 813] } },
+    { "archivo": "referencias/fotos_cara/Sanguinetti/tres_izq.jpg", "espejo": false, "puntos": {
+        "comisura izquierda": [360, 1032], "centro de la boca": [275, 1030], "fosa nasal izquierda": [300, 930],
+        "pupila izquierda": [400, 785], "ceja izquierda": [400, 715],
+        "oreja izquierda arriba": [677, 770], "oreja izquierda lobulo": [667, 950], "oreja izquierda trago": [660, 863] } }
+  ]
+}

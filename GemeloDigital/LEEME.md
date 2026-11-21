@@ -164,27 +164,30 @@ Dos intentos que no sirvieron:
 
 Vistas de control: `docs/img/avatares_modelo.jpg`.
 
-**Cara desde fotos (Alonso).** El escaneo dejó la cara borrosa y con reflejos en los lentes. Con 15 fotos del propio
-integrante (con su consentimiento; las fotos quedan en `referencias/fotos_cara/`, fuera del repositorio) se rehizo la
-textura de la cara:
+**Cara desde fotos (Alonso y Sanguinetti).** El escaneo dejó la cara borrosa y con reflejos en los lentes. Con fotos
+de cada integrante (con su consentimiento; quedan en `referencias/fotos_cara/`, fuera del repositorio) se rehizo la
+textura de la cara con tres fotos: una de frente y una de tres cuartos de cada lado, para que mejillas y orejas también
+salgan de fotos reales y no quede una "máscara" pegada al escaneo.
 1. `herramientas/cara_desde_foto.py` (Blender) hornea, para cada píxel de la textura de la cabeza, su posición y su
-   normal en el modelo, y saca con un rayo la posición 3D de 9 puntos marcados a mano (comisuras, centro de la boca,
-   fosas nasales, cejas; `referencias/cara_Alonso.json`). Los ojos no sirven de referencia: en el escaneo los tapa el
-   reflejo de los lentes.
+   normal en el modelo, y saca la posición 3D de los puntos marcados a mano (`referencias/cara_<N>.json`): comisuras,
+   centro de la boca, fosas nasales, pupilas y cejas con un rayo desde adelante; arriba, lóbulo y trago de cada oreja
+   con un rayo desde el costado. Los puntos del modelo se marcaron sobre renders ortográficos con una grilla en metros.
 2. `herramientas/proyectar_foto.py` (Python con OpenCV):
-   - la foto frontal viene espejada (cámara delantera; el texto del parche de la pared se lee al revés) y se voltea;
-   - con `solvePnP` y los 9 puntos se calcula dónde estaba el celular, probando focales: queda la de menor error de
-     reproyección (1205 px, error medio 5.4 px, cámara a 0.34 m de la cara);
-   - cada píxel de la cara se proyecta en la foto y toma su color si esa parte mira a la cámara (normal contra
-     dirección de vista) y no la tapa otra (prueba de profundidad);
-   - en la foto solo vale la zona de la cara: la envolvente convexa de los píxeles de piel (color en YCrCb) alrededor
-     de los puntos marcados, achicada en el borde. Así el contorno de la cara de la foto y el fondo no caen sobre la
-     mejilla del modelo, que es un poco más ancha;
-   - el color de la foto se acerca al de la textura del escaneo (media y desviación por canal) y se mezcla con un
-     peso suave: solo la cara, de la ceja al mentón; en sienes y pelo la forma no calza con la foto y queda el
-     escaneo.
+   - las selfies de Alonso vienen espejadas (cámara delantera; el texto del parche de la pared se lee al revés) y se
+     voltean; las de Sanguinetti son de la cámara trasera;
+   - con `solvePnP` se calcula dónde estaba el celular en cada foto. Como las tres son del mismo celular se usa una
+     sola focal, la de menor error sumado (Alonso: 1192 px, error medio 10-20 px en fotos de 972x1296; Sanguinetti:
+     1855 px, 8-16 px);
+   - cada píxel de la cara se proyecta en cada foto; su peso es cuánto mira esa parte a la cámara (normal contra
+     dirección de vista), si no la tapa otra (prueba de profundidad) y si cae en la piel de la cara en la foto
+     (envolvente convexa de los píxeles de piel en YCrCb alrededor de los puntos, achicada en el borde);
+   - el color de cada foto de costado se iguala al de la de frente (media y desviación por canal) donde las dos ven lo
+     mismo, y se mezclan con el peso al cubo: cada zona la pone la foto que mejor la ve;
+   - solo cuenta la cara y las orejas: del mentón para arriba hasta un poco arriba de las cejas, sin la nuca. El
+     resultado se acerca un poco al color del escaneo para que no se note el borde con el pelo y el cuello.
 
-   La textura del escaneo queda en `Alonso_cara_escaneo.jpg`.
+   La textura del escaneo queda en `<N>_cara_escaneo.jpg` y es la base cada vez que se vuelve a proyectar.
+   Límite conocido: los lentes no están modelados, así que vistos muy de costado se ven pintados sobre la mejilla.
 
 Orden para rehacer un avatar: `limpiar_escaneo.py` → `modelar_avatar.py` → (si hay fotos) `cara_desde_foto.py` y
 `proyectar_foto.py` → `rig_escaneo.py`.

@@ -1,16 +1,38 @@
 {
-  "_nota": "Puntos de la cara marcados a mano. foto: pixeles (x, y) de la foto ya volteada si espejo es true (la camara frontal guarda la imagen espejada: el texto del parche de la pared se lee al reves). modelo: (x, z) en metros sobre el render frontal del modelo; la y la saca un rayo. La foto no se sube al repositorio (referencias/fotos_cara/ esta en .gitignore).",
-  "foto": "referencias/fotos_cara/Alonso/foto_11.jpg",
-  "espejo": true,
-  "puntos": [
-    { "nombre": "comisura derecha",      "foto": [399, 802], "modelo": [-0.027, 1.495] },
-    { "nombre": "comisura izquierda",    "foto": [599, 805], "modelo": [ 0.036, 1.492] },
-    { "nombre": "centro de la boca",     "foto": [499, 800], "modelo": [ 0.006, 1.497] },
-    { "nombre": "fosa nasal derecha",    "foto": [465, 700], "modelo": [-0.004, 1.524] },
-    { "nombre": "fosa nasal izquierda",  "foto": [541, 700], "modelo": [ 0.016, 1.524] },
-    { "nombre": "ceja derecha, centro",  "foto": [391, 492], "modelo": [-0.024, 1.580] },
-    { "nombre": "ceja izquierda, centro","foto": [616, 492], "modelo": [ 0.040, 1.580] },
-    { "nombre": "ceja derecha, adentro", "foto": [461, 497], "modelo": [-0.006, 1.577] },
-    { "nombre": "ceja izquierda, adentro","foto": [551, 500], "modelo": [ 0.022, 1.579] }
+  "_nota": "Alonso. Puntos marcados a mano. modelo: (x, z) en metros sobre el render frontal (la y la da un rayo desde adelante); los de oreja: lado (+1 izquierda del personaje, -1 derecha), (y, z) sobre el render de costado (la x la da un rayo desde ese lado). fotos: pixeles (x, y) de la foto ya volteada (espejo: la camara frontal guarda la imagen espejada; el texto del parche de la pared se lee al reves). Las fotos no se suben: referencias/fotos_cara/ esta en .gitignore.",
+  "modelo": {
+    "comisura derecha":   [-0.027, 1.495],
+    "comisura izquierda": [ 0.036, 1.492],
+    "centro de la boca":  [ 0.006, 1.497],
+    "fosa nasal derecha": [-0.004, 1.524],
+    "fosa nasal izquierda": [0.016, 1.524],
+    "pupila derecha":     [-0.026, 1.558],
+    "pupila izquierda":   [ 0.039, 1.558],
+    "ceja derecha":       [-0.024, 1.580],
+    "ceja izquierda":     [ 0.040, 1.580],
+    "ceja derecha, adentro":   [-0.006, 1.577],
+    "ceja izquierda, adentro": [ 0.022, 1.579],
+    "oreja derecha arriba":   { "lado": -1, "yz": [-0.018, 1.542] },
+    "oreja derecha lobulo":   { "lado": -1, "yz": [-0.036, 1.484] },
+    "oreja derecha trago":    { "lado": -1, "yz": [-0.040, 1.513] },
+    "oreja izquierda arriba": { "lado":  1, "yz": [-0.018, 1.547] },
+    "oreja izquierda lobulo": { "lado":  1, "yz": [-0.034, 1.486] },
+    "oreja izquierda trago":  { "lado":  1, "yz": [-0.038, 1.515] }
+  },
+  "fotos": [
+    { "archivo": "referencias/fotos_cara/Alonso/foto_11.jpg", "espejo": true, "puntos": {
+        "comisura derecha": [412, 803], "comisura izquierda": [590, 806], "centro de la boca": [500, 801],
+        "fosa nasal derecha": [460, 707], "fosa nasal izquierda": [543, 705],
+        "pupila derecha": [417, 577], "pupila izquierda": [607, 577],
+        "ceja derecha": [397, 493], "ceja izquierda": [620, 493],
+        "ceja derecha, adentro": [457, 507], "ceja izquierda, adentro": [560, 507] } },
+    { "archivo": "referencias/fotos_cara/Alonso/foto_13.jpg", "espejo": true, "puntos": {
+        "comisura derecha": [525, 803], "centro de la boca": [632, 796], "fosa nasal derecha": [587, 703],
+        "pupila derecha": [473, 569], "ceja derecha": [460, 483], "ceja derecha, adentro": [615, 512],
+        "oreja derecha arriba": [150, 603], "oreja derecha lobulo": [200, 790], "oreja derecha trago": [200, 710] } },
+    { "archivo": "referencias/fotos_cara/Alonso/foto_09.jpg", "espejo": true, "puntos": {
+        "comisura izquierda": [340, 790], "centro de la boca": [280, 773], "fosa nasal izquierda": [327, 690],
+        "pupila izquierda": [423, 567], "ceja izquierda": [390, 498], "ceja izquierda, adentro": [350, 505],
+        "oreja izquierda arriba": [733, 590], "oreja izquierda lobulo": [677, 780], "oreja izquierda trago": [677, 693] } }
   ]
 }
