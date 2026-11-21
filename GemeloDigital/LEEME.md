@@ -187,7 +187,26 @@ salgan de fotos reales y no quede una "máscara" pegada al escaneo.
      resultado se acerca un poco al color del escaneo para que no se note el borde con el pelo y el cuello.
 
    La textura del escaneo queda en `<N>_cara_escaneo.jpg` y es la base cada vez que se vuelve a proyectar.
-   Límite conocido: los lentes no están modelados, así que vistos muy de costado se ven pintados sobre la mejilla.
+
+**Lentes.** Pintados sobre la piel, los lentes se veían dobles de costado: el marco real está 1 a 2 cm delante de
+la cara y la foto lo deja pegado a la mejilla. Ahora se modelan y se borran de la textura:
+1. En la foto de frente se marca el contorno de afuera de cada aro (5 puntos) y las bisagras
+   (`"lentes"` en `referencias/cara_<N>.json`). `proyectar_foto.py` lleva esos puntos por el rayo de la cámara a
+   un plano delante de los ojos, con la inclinación de unos lentes puestos y un poco curvado hacia las sienes. La
+   parte de atrás del marco queda 12 mm delante de los ojos, sin meterse en la nariz ni en las mejillas.
+   Resultado en `<N>_lentes.json`.
+2. En cada foto se proyectan los aros, el puente y las patillas, y dentro de esa franja se descartan los
+   píxeles oscuros (el marco) y los brillos verdes o azules del vidrio. En las fotos de costado también se
+   descarta lo que se ve a través del vidrio, porque el lente corre el ojo; los ojos salen de la foto de frente.
+3. El reflejo del vidrio en la foto de frente se quita con un modelo simple: foto = t · piel + (1 − t) · reflejo.
+   El contraste y el color de la piel vista por el vidrio, comparados con la mejilla de afuera, dan t; las
+   medianas dan el reflejo, y se despeja la piel.
+4. Lo que ninguna foto ve sin marco se rellena con la piel buena de alrededor: un promedio pesado en la
+   textura, de cerca primero y cada vez más lejos donde no alcanza. Donde las fotos ven poco, su color se va
+   fundiendo con ese relleno.
+5. `herramientas/lentes.py` (lo llama `rig_escaneo.py`) modela los aros con las esquinas redondeadas, el puente
+   y las patillas, que van de la bisagra a la oreja y bajan detrás de ella. Son unos 950 triángulos de material
+   negro (`Lentes`, sin textura), enteros al hueso de la cabeza.
 
 Orden para rehacer un avatar: `limpiar_escaneo.py` → `modelar_avatar.py` → (si hay fotos) `cara_desde_foto.py` y
 `proyectar_foto.py` → `rig_escaneo.py`.

@@ -17,6 +17,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from cuerpo import Cuerpo, Color, medir_cara, LADOS
+import lentes
 
 args = sys.argv[sys.argv.index("--") + 1:]
 CONFIG, NOMBRE = args[0], args[1]
@@ -446,6 +447,30 @@ def poner_pesos(ob, arm, W, nombres):
     ob.matrix_parent_inverse = arm.matrix_world.inverted()
 
 
+def poner_lentes(ob):
+    """si el integrante usa lentes (<N>_lentes.json, de proyectar_foto.py) se modelan y van enteros a la cabeza"""
+    ruta = os.path.join(CARPETA, NOMBRE + "_lentes.json")
+    if not os.path.exists(ruta):
+        return
+    geo = json.load(open(ruta))
+    mat = bpy.data.materials.new("Lentes")
+    lin = tuple(float(x) ** 2.2 for x in geo["color"])
+    mat.diffuse_color = lin + (1.0,)
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs["Base Color"].default_value = lin + (1.0,)
+    bsdf.inputs["Roughness"].default_value = 0.3
+    lo = lentes.construir("Lentes", geo, mat)
+    cabeza = next(g.name for g in ob.vertex_groups if g.name.split(":")[-1] == "Head")
+    lo.vertex_groups.new(name=cabeza).add([v.index for v in lo.data.vertices], 1.0, 'REPLACE')
+    print("  lentes: %d triangulos" % sum(len(f.vertices) - 2 for f in lo.data.polygons))
+    bpy.ops.object.select_all(action='DESELECT')
+    lo.select_set(True)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.join()
+
+
 # ---------------------------------------------------------------- prueba visual
 
 def girar(arm, nombre, eje, grados):
@@ -590,6 +615,7 @@ def main():
     W, nombres = calcular_pesos(arm, c, E, manos, cara, giro, lado_piernas(c.V, E, corte), en_mano, labio_inf, interior, dientes_inf)
     bpy.ops.object.mode_set(mode='OBJECT')
     poner_pesos(ob, arm, W, nombres)
+    poner_lentes(ob)
 
     if VISTA:
         os.makedirs(VISTA, exist_ok=True)

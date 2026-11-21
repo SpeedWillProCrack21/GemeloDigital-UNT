@@ -34,5 +34,12 @@
         "comisura izquierda": [340, 790], "centro de la boca": [280, 773], "fosa nasal izquierda": [327, 690],
         "pupila izquierda": [423, 567], "ceja izquierda": [390, 498], "ceja izquierda, adentro": [350, 505],
         "oreja izquierda arriba": [733, 590], "oreja izquierda lobulo": [677, 780], "oreja izquierda trago": [677, 693] } }
-  ]
+  ],
+  "lentes": {
+    "_nota": "contorno de afuera de cada aro en la primera foto (derecho: arriba afuera, arriba adentro, nariz, abajo adentro, abajo afuera; izquierdo: arriba adentro, arriba afuera, abajo afuera, abajo adentro, nariz) y las bisagras; ancho y fondo del marco en metros",
+    "ancho": 0.005, "fondo": 0.004,
+    "derecho": [[280, 550], [483, 550], [480, 593], [457, 670], [300, 680]],
+    "izquierdo": [[540, 550], [743, 540], [720, 670], [553, 677], [543, 593]],
+    "bisagras": [[270, 555], [748, 543]]
+  }
 }
