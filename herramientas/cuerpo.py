@@ -102,7 +102,7 @@ class Color:
         return 0.299 * r + 0.587 * g + 0.114 * b
 
 
-def medir_cara(c, col):
+def medir_cara(c, col, boca_fija=None, ancho_fijo=None):
     """Menton: debajo del menton el perfil avanza de golpe (en 3 cm de altura, mas que en la nariz o en el
     cuello de la camisa). Boca: primero por proporcion entre menton y punta de la nariz; despues se busca la
     linea oscura entre los labios cerca de esa altura, si la hay. Comisuras: donde esa linea se aclara."""
@@ -114,30 +114,39 @@ def medir_cara(c, col):
 
     nz = np.arange(menton + 0.045, menton + 0.085, 0.002)       # mas arriba estarian los lentes
     nariz = nz[int(np.nanargmin([perfil(z) for z in nz]))]
+    # centro de la cara: la punta de la nariz (el escaneo no siempre queda centrado en x = 0)
+    xs = np.arange(-0.04, 0.0401, 0.002)
+    yn = [c.frente(nariz, x) for x in xs]
+    x0 = float(xs[int(np.nanargmin([y if y is not None else np.nan for y in yn]))])
     geo = menton + 0.52 * (nariz - menton)
     zb = np.arange(geo - 0.012, geo + 0.0081, 0.001)
-    lb = np.array([np.nanmean([col.luz(x, z) for x in (-0.004, 0.0, 0.004)]) for z in zb])
+    lb = np.array([np.nanmean([col.luz(x0 + x, z) for x in (-0.004, 0.0, 0.004)]) for z in zb])
     lb = np.convolve(np.nan_to_num(lb, nan=1.0), np.ones(3) / 3, mode='same')
     k = int(np.argmin(lb[1:-1])) + 1
     linea = lb[k]
-    piel = np.nanmedian([col.luz(sx * 0.045, zb[k]) for sx in (1, -1)] + [col.luz(0, zb[k] + 0.014)])
+    piel = np.nanmedian([col.luz(x0 + sx * 0.045, zb[k]) for sx in (1, -1)] + [col.luz(x0, zb[k] + 0.014)])
     boca = zb[k] if linea < 0.85 * piel else geo
+    metodo = "linea de los labios" if boca != geo else "proporcion"
+    if boca_fija:
+        boca, metodo = boca_fija, "medida a mano"
     com = []
     for sx in (1.0, -1.0):
         x = 0.016
         for xx in np.arange(0.010, 0.036, 0.001):
-            l = min(col.luz(sx * xx, boca + dz) for dz in (-0.002, 0.0, 0.002))
+            l = min(col.luz(x0 + sx * xx, boca + dz) for dz in (-0.002, 0.0, 0.002))
             x = xx
             if l > linea + 0.55 * (piel - linea):
                 break
         com.append(x)
     # la luz sobre la cara puede cortar una de las dos lineas antes de tiempo: ancho simetrico
-    a = min(max(float(np.median([com[0], com[1], 0.025])), 0.02), 0.03)
-    com = [a, -a]
-    print("  cara: menton %.3f, nariz %.3f, boca %.3f (%s), comisuras a %.3f" %
-          (menton, nariz, boca, "linea de los labios" if boca != geo else "proporcion", a))
-    return {"menton": menton, "boca": boca, "comisuras": com,
-            "yb": perfil(boca), "ym": perfil(menton + 0.008)}
+    a = min(max(float(np.median([com[0], com[1], 0.025])), 0.023), 0.03)
+    if ancho_fijo:
+        a = ancho_fijo
+    com = [x0 + a, x0 - a]
+    print("  cara: centro x %.3f, menton %.3f, nariz %.3f, boca %.3f (%s), comisuras a %.3f" %
+          (x0, menton, nariz, boca, metodo, a))
+    return {"x0": x0, "menton": menton, "boca": boca, "comisuras": com,
+            "yb": c.frente(boca, x0), "ym": c.frente(menton + 0.008, x0)}
 
 
 def cadera(c):

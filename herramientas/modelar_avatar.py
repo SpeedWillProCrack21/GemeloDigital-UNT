@@ -15,7 +15,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from cuerpo import Cuerpo, LADOS, HOMBRO_MIXAMO, cadera, medir_brazo, radio_brazo
+from cuerpo import Cuerpo, Color, LADOS, HOMBRO_MIXAMO, cadera, medir_brazo, radio_brazo, medir_cara
 import mano
 
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -25,7 +25,7 @@ cfg = json.load(open(CONFIG, encoding="utf-8"))
 A = next(a for a in cfg["avatares"] if a["nombre"] == NOMBRE)
 CARPETA = os.path.abspath(os.path.join("GemeloDigital", "recursos", "avatares", NOMBRE))
 CARAS = 10000          # cuadrilateros de la retopologia (25 agentes deben pasar los 100 fps)
-TEX = 2048
+TEX = 2048             # una textura para el cuerpo y otra para la cabeza
 
 
 def vertices(ob):
@@ -213,7 +213,7 @@ def cerrar(ob):
 
 # ---------------------------------------------------------------- malla nueva
 
-def retopologia(fuente):
+def retopologia(fuente, cara):
     """Malla nueva: la superficie del escaneo (una sola capa) cerrada, reducida por colapso de aristas a
     una malla pareja y con los triangulos unidos de a dos en cuadrilateros. (Un remallado por voxeles
     envuelve la superficie en una capa doble, por dentro y por fuera, y al proyectarla se ven rayas.)"""
@@ -223,15 +223,26 @@ def retopologia(fuente):
     bpy.context.scene.collection.objects.link(ob)
     ob.data.materials.clear()
     cerrar(ob)
-    aplicar(ob, 'DECIMATE', ratio=min(1.0, 2.0 * CARAS / caras(ob)))
+    # la cabeza (del cuello para arriba) casi no se reduce ni se suaviza: ahi estan nariz, labios y ojos.
+    # En Blender el grupo marca lo que SI se reduce, por eso se invierte.
+    zc = cara["menton"] - 0.06
+    g = ob.vertex_groups.new(name="cabeza")
+    g.add([v.index for v in ob.data.vertices if v.co.z > zc], 1.0, 'REPLACE')
+    aplicar(ob, 'DECIMATE', ratio=min(1.0, 2.0 * CARAS / caras(ob)), vertex_group="cabeza",
+            invert_vertex_group=True, vertex_group_factor=6.0)
     activo(ob)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.mesh.tris_convert_to_quads(face_threshold=math.radians(40), shape_threshold=math.radians(40))
     bpy.ops.object.mode_set(mode='OBJECT')
     # suavizado leve: quita los bultos chicos del escaneo sin perder la forma
-    aplicar(ob, 'SMOOTH', factor=0.5, iterations=3)
-    print("  retopologia: %d caras" % caras(ob))
+    aplicar(ob, 'SMOOTH', factor=0.5, iterations=3, vertex_group="cabeza", invert_vertex_group=True)
+    ob.vertex_groups.remove(ob.vertex_groups["cabeza"])
+    # material 0: cuerpo; material 1: cabeza y cuello, con su propia textura (la cara queda nitida)
+    for pol in ob.data.polygons:
+        pol.material_index = 1 if pol.center.z > zc else 0
+    n_cab = sum(1 for pol in ob.data.polygons if pol.material_index == 1)
+    print("  retopologia: %d caras (%d de la cabeza)" % (caras(ob), n_cab))
     # UV sobre una copia suavizada: con los bultos del escaneo el corte automatico hace miles de islas
     # chicas que pierden el color; suavizada salen pocas islas grandes. Las UV se copian de vuelta
     # (misma topologia), sin deformar la malla.
@@ -252,11 +263,16 @@ def retopologia(fuente):
 
 
 def uv_nuevas(ob):
+    """cada material llena su propia textura: se cortan y empaquetan por separado"""
     activo(ob)
     bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003, area_weight=0.0)
-    bpy.ops.uv.pack_islands(margin=0.003, rotate=True)
+    for m in (0, 1):
+        bm = bmesh.from_edit_mesh(ob.data)
+        for f in bm.faces:
+            f.select = f.material_index == m
+        bmesh.update_edit_mesh(ob.data)
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003, area_weight=0.0)
+        bpy.ops.uv.pack_islands(margin=0.003, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -273,7 +289,7 @@ def usar_gpu():
         return False
 
 
-def hornear(fuente, ob, ruta):
+def hornear(fuente, ob, rutas):
     """el color del escaneo pasa a las UV nuevas: rayos desde la malla nueva hacia la del escaneo.
     La fuente se pone como emision para leer el color tal cual, sin luces."""
     normales_afuera(fuente)
@@ -289,31 +305,35 @@ def hornear(fuente, ob, ruta):
         em = nt.nodes.new("ShaderNodeEmission")
         nt.links.new(tex.outputs["Color"], em.inputs["Color"])
         nt.links.new(em.outputs["Emission"], salida.inputs["Surface"])
-    img = bpy.data.images.new(NOMBRE + "_textura", TEX, TEX)
-    mat = bpy.data.materials.new(NOMBRE)
-    if mat.node_tree is None:
-        mat.use_nodes = True
-    nt = mat.node_tree
-    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
-    bsdf.inputs["Roughness"].default_value = 0.8
-    nodo = nt.nodes.new("ShaderNodeTexImage")
-    nodo.image = img
-    nt.links.new(nodo.outputs["Color"], bsdf.inputs["Base Color"])
-    nt.nodes.active = nodo
-    ob.data.materials.append(mat)
+    imgs = []
+    for k, nom in enumerate((NOMBRE, NOMBRE + "_cara")):
+        img = bpy.data.images.new(nom + "_textura", TEX, TEX)
+        mat = bpy.data.materials.new(nom)
+        if mat.node_tree is None:
+            mat.use_nodes = True
+        nt = mat.node_tree
+        bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+        bsdf.inputs["Roughness"].default_value = 0.8
+        nodo = nt.nodes.new("ShaderNodeTexImage")
+        nodo.image = img
+        nt.links.new(nodo.outputs["Color"], bsdf.inputs["Base Color"])
+        nt.nodes.active = nodo
+        ob.data.materials.append(mat)
+        imgs.append(img)
     bpy.ops.object.select_all(action='DESELECT')
     fuente.select_set(True)
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.bake(type='EMIT', use_selected_to_active=True, cage_extrusion=0.01, max_ray_distance=0.03, margin=8)
-    px = np.empty(TEX * TEX * 4, dtype=np.float32)
-    img.pixels.foreach_get(px)
-    negro = (px.reshape(-1, 4)[:, :3].sum(axis=1) < 0.02).mean()
-    rellenar(img, px)
-    img.filepath_raw = ruta
-    img.file_format = 'JPEG'
-    img.save()
-    print("  textura horneada %dx%d (%s), %.0f %% del atlas sin color -> %s" % (TEX, TEX, "GPU" if gpu else "CPU", negro * 100, ruta))
+    for img, ruta in zip(imgs, rutas):
+        px = np.empty(TEX * TEX * 4, dtype=np.float32)
+        img.pixels.foreach_get(px)
+        negro = (px.reshape(-1, 4)[:, :3].sum(axis=1) < 0.02).mean()
+        rellenar(img, px)
+        img.filepath_raw = ruta
+        img.file_format = 'JPEG'
+        img.save()
+        print("  textura horneada %dx%d (%s), %.0f %% del atlas sin color -> %s" % (TEX, TEX, "GPU" if gpu else "CPU", negro * 100, os.path.basename(ruta)))
 
 
 def rellenar(img, px, pasadas=48):
@@ -337,6 +357,73 @@ def rellenar(img, px, pasadas=48):
     a[:, :, :3] = rgb
     a[:, :, 3] = 1.0
     img.pixels.foreach_set(a.ravel())
+
+
+# ---------------------------------------------------------------- boca
+
+def abrir_boca(ob, cara):
+    """Corta la malla en la linea de los labios (entre las comisuras): asi la mandibula puede bajar el labio
+    de abajo sin estirar la piel. Los vertices del borde de abajo quedan en el grupo labio_inf."""
+    x0, zb, yb = cara["x0"], cara["boca"], cara["yb"]
+    w = 0.5 * (cara["comisuras"][0] - cara["comisuras"][1])
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.normal_update()
+    zona = [f for f in bm.faces if abs(f.calc_center_median().x - x0) < w + 0.01
+            and abs(f.calc_center_median().z - zb) < 0.012 and f.calc_center_median().y < yb + 0.025 and f.normal.y < -0.2]
+    geom = list({v for f in zona for v in f.verts}) + list({e for f in zona for e in f.edges}) + zona
+    res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, zb), plane_no=(0, 0, 1), dist=0.0004)
+    cortes = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)
+              and all(abs(v.co.x - x0) < w and v.co.y < yb + 0.025 for v in e.verts)]
+    bmesh.ops.split_edges(bm, edges=cortes)
+    bm.verts.index_update()
+    abajo = []
+    for v in bm.verts:
+        if abs(v.co.z - zb) < 0.0005 and abs(v.co.x - x0) < w and v.co.y < yb + 0.025 and v.link_faces:
+            if np.mean([f.calc_center_median().z for f in v.link_faces]) < zb:
+                abajo.append(v.index)
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.vertex_groups.new(name="labio_inf").add(abajo, 1.0, 'REPLACE')
+    print("  boca abierta: corte de %d aristas, %d vertices del labio de abajo" % (len(cortes), len(abajo)))
+
+
+def material_solido(nombre, srgb, rugosidad=0.6):
+    mat = bpy.data.materials.new(nombre)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    lin = tuple(float(x) ** 2.2 for x in srgb)
+    bsdf.inputs["Base Color"].default_value = lin + (1.0,)
+    bsdf.inputs["Roughness"].default_value = rugosidad
+    mat.diffuse_color = lin + (1.0,)
+    return mat
+
+
+def interior_boca(ob, cara):
+    """detras de los labios: la boca por dentro (oscura) y los dientes de arriba y de abajo"""
+    x0, zb, yb = cara["x0"], cara["boca"], cara["yb"]
+    w = 0.5 * (cara["comisuras"][0] - cara["comisuras"][1])
+    piezas = []
+    for nom, centro, radios, mat, grupo in (
+            ("Boca", (x0, yb + 0.036, zb - 0.002), (w * 0.72, 0.022, 0.012), material_solido("Boca", (0.22, 0.06, 0.06), 0.9), None),
+            ("DientesSup", (x0, yb + 0.021, zb + 0.0025), (w * 0.55, 0.010, 0.0045), material_solido("Dientes", (0.86, 0.83, 0.76), 0.4), None),
+            ("DientesInf", (x0, yb + 0.022, zb - 0.0060), (w * 0.50, 0.009, 0.0040), None, "dientes_inf")):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, location=centro)
+        o = bpy.context.active_object
+        o.scale = radios
+        bpy.ops.object.transform_apply(scale=True)
+        o.data.materials.append(mat or bpy.data.materials["Dientes"])
+        if grupo:
+            o.vertex_groups.new(name=grupo).add([v.index for v in o.data.vertices], 1.0, 'REPLACE')
+        o.data.shade_smooth()
+        piezas.append(o)
+    bpy.ops.object.select_all(action='DESELECT')
+    for p in piezas:
+        p.select_set(True)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.join()
 
 
 # ---------------------------------------------------------------- manos
@@ -466,6 +553,7 @@ def main():
     fuente = bpy.data.objects[NOMBRE]
     fuente.name = NOMBRE + "_escaneo"
     c = Cuerpo(vertices(fuente), arbol(fuente))
+    cara = medir_cara(c, Color(fuente, c.arb), A.get("boca"), A.get("boca_ancho"))
     zU, zU0, e, corte = cadera(c)
     brazos = {}
     for lado, sx in LADOS:
@@ -478,12 +566,15 @@ def main():
     recortar_manos(fuente, c, brazos)
     borrar_membranas(fuente, corte)
     separar_piernas(fuente, corte)
-    ob = retopologia(fuente)
-    hornear(fuente, ob, os.path.join(CARPETA, NOMBRE + "_textura.jpg"))
+    ob = retopologia(fuente, cara)
+    abrir_boca(ob, cara)
+    hornear(fuente, ob, [os.path.join(CARPETA, NOMBRE + "_textura.jpg"), os.path.join(CARPETA, NOMBRE + "_cara.jpg")])
     poner_manos(ob, c, brazos, piel)
+    interior_boca(ob, cara)
 
     bpy.data.objects.remove(fuente)
-    medidas = {"cadera": zU, "corte": corte, "brazos": {}}
+    medidas = {"cadera": zU, "corte": corte, "brazos": {},
+               "cara": {k: (a_lista(v) if isinstance(v, list) else float(v)) for k, v in cara.items()}}
     for lado, sx in LADOS:
         b = brazos[lado]
         medidas["brazos"][lado] = {"S": a_lista(b["S"]), "E": a_lista(b["E"]), "W": a_lista(b["W"]),

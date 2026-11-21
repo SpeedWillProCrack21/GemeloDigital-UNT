@@ -93,6 +93,8 @@ def aristas(ob):
 def arbol(ob):
     bm = bmesh.new()
     bm.from_mesh(ob.data)
+    adentro = {i for i, m in enumerate(ob.data.materials) if m and m.name.split(".")[0] in ("Boca", "Dientes")}
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in adentro], context='FACES')
     t = BVHTree.FromBMesh(bm)
     bm.free()
     return t
@@ -239,9 +241,10 @@ def huesos_boca(arm, cara):
     eb = arm.data.edit_bones
     cabeza = eb[P + "Head"]
     # articulacion de la mandibula: delante de la oreja, un poco arriba de la linea de la boca
-    giro = Vector((0, cara["yb"] + 0.085, cara["boca"] + 0.022))
+    x0 = cara.get("x0", 0.0)
+    giro = Vector((x0, cara["yb"] + 0.085, cara["boca"] + 0.022))
     m = eb.new("Mandibula")
-    m.head, m.tail = giro, Vector((0, cara["ym"] + 0.01, cara["menton"]))
+    m.head, m.tail = giro, Vector((x0, cara["ym"] + 0.01, cara["menton"]))
     m.parent = cabeza
     m.align_roll(Vector((0, 0, 1)))
     for nom, x in zip(("ComisuraIzq", "ComisuraDer"), cara["comisuras"]):
@@ -303,7 +306,7 @@ def segmento(V, a, b):
     return np.linalg.norm(V - c, axis=1), c
 
 
-def calcular_pesos(arm, c, E, manos, cara, giro, pieza, en_mano):
+def calcular_pesos(arm, c, E, manos, cara, giro, pieza, en_mano, labio_inf, interior, dientes_inf):
     V = c.V
     eb = arm.data.edit_bones
     hd = lambda n: eb[P + n].head.copy()
@@ -376,8 +379,15 @@ def calcular_pesos(arm, c, E, manos, cara, giro, pieza, en_mano):
         j = DEFORMAN.index(nom)
         W[cara_v, iH] += W[cara_v, j]
         W[cara_v, j] = 0.0
-    mand = suave(boca + 0.002, boca - 0.010, z) * suave(giro.y + 0.01, giro.y - 0.02, y) \
-        * suave(menton - 0.045, menton - 0.012, z) * suave(0.068, 0.048, np.abs(x)) * (z > menton - 0.06)
+    # entre las comisuras la boca esta cortada: el borde de abajo es todo de la mandibula y el de arriba nada;
+    # hacia los costados la transicion vuelve a ser suave
+    x0 = cara.get("x0", 0.0)
+    w = 0.5 * (cara["comisuras"][0] - cara["comisuras"][1])
+    nitido = ((z < boca - 0.0002) | labio_inf).astype(float)
+    blando = suave(boca + 0.002, boca - 0.010, z)
+    t = suave(w, w + 0.012, np.abs(x - x0))
+    mand = ((1 - t) * nitido + t * blando) * suave(giro.y + 0.01, giro.y - 0.02, y) \
+        * suave(menton - 0.045, menton - 0.012, z) * suave(0.068, 0.048, np.abs(x - x0)) * (z > menton - 0.06)
     com = np.zeros((n, 2))
     for k, cx in enumerate(cara["comisuras"]):
         p = np.array((cx, yb + 0.012, boca))
@@ -386,6 +396,11 @@ def calcular_pesos(arm, c, E, manos, cara, giro, pieza, en_mano):
     mand *= resto
     W *= (resto - mand)[:, None]
     W = np.hstack([W, mand[:, None], com, np.zeros((n, len(MANO)))])
+    # interior de la boca: la mitad de abajo y los dientes de abajo van con la mandibula, el resto con la cabeza
+    W[interior] = 0.0
+    abajo = interior & ((z < boca - 0.004) | dientes_inf)
+    W[interior & ~abajo, iH] = 1.0
+    W[abajo, B] = 1.0
 
     # manos modeladas: solo antebrazo, mano y falanges de su lado, por distancia (sin prueba de rayos)
     idx = np.nonzero(en_mano)[0]
@@ -514,7 +529,7 @@ def probar(arm, ob, h, carpeta):
     foto_deformada(ob, carpeta, "pose", h)
     foto(carpeta, "cara", h, cerca=True)
     bpy.ops.object.mode_set(mode='POSE')
-    girar(arm, "Mandibula", (1, 0, 0), 20)
+    girar(arm, "Mandibula", (1, 0, 0), 12)
     for nom, sx in (("ComisuraIzq", 1.0), ("ComisuraDer", -1.0)):
         arm.pose.bones[nom].location = (0, 0, 0)
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -546,13 +561,29 @@ def main():
     separar_piernas(ob, corte)
     c = Cuerpo(vertices(ob), arbol(ob))
     E = aristas(ob)
-    cara = medir_cara(c, Color(ob, c.arb))
+    med = json.load(open(os.path.join(CARPETA, NOMBRE + "_medidas.json")))
+    cara = med["cara"] if "cara" in med else medir_cara(c, Color(ob, c.arb))
     giro = huesos_boca(arm, cara)
+    nombre_mat = [m.name.split(".")[0] if m else "" for m in ob.data.materials]
     en_mano = np.zeros(len(c.V), dtype=bool)
+    interior = np.zeros(len(c.V), dtype=bool)
     for pol in ob.data.polygons:
-        if pol.material_index == 1:
+        if nombre_mat[pol.material_index] == "Piel":
             en_mano[list(pol.vertices)] = True
-    W, nombres = calcular_pesos(arm, c, E, manos, cara, giro, lado_piernas(c.V, E, corte), en_mano)
+        elif nombre_mat[pol.material_index] in ("Boca", "Dientes"):
+            interior[list(pol.vertices)] = True
+
+    def grupo(nom):
+        m = np.zeros(len(c.V), dtype=bool)
+        if nom in ob.vertex_groups:
+            gi = ob.vertex_groups[nom].index
+            for v in ob.data.vertices:
+                if any(g.group == gi for g in v.groups):
+                    m[v.index] = True
+            ob.vertex_groups.remove(ob.vertex_groups[nom])
+        return m
+    labio_inf, dientes_inf = grupo("labio_inf"), grupo("dientes_inf")
+    W, nombres = calcular_pesos(arm, c, E, manos, cara, giro, lado_piernas(c.V, E, corte), en_mano, labio_inf, interior, dientes_inf)
     bpy.ops.object.mode_set(mode='OBJECT')
     poner_pesos(ob, arm, W, nombres)
 

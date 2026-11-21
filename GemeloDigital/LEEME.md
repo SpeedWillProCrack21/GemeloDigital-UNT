@@ -110,10 +110,10 @@ fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más
 ## Avatares de los integrantes
 | Integrante | Altura | Triángulos | Observaciones del escaneo |
 |---|---|---|---|
-| Alonso (brigadista) | 1.68 m | 23 600 | brazos en T; el escaneo perdió las manos (los antebrazos terminan antes de la muñeca) |
-| Fernando | 1.71 m | 23 600 | brazos a 30° bajo la horizontal, manos en punta; rodillas juntas |
-| Sanguinetti | 1.72 m | 23 600 | lentes; camisa larga de mangas anchas; vino girado 135° |
-| Charlie | 1.68 m | 23 700 | brazos en A; el piso del escaneo vino inclinado; tela suelta entre las piernas |
+| Alonso (brigadista) | 1.68 m | 24 300 | brazos en T; el escaneo perdió las manos (los antebrazos terminan antes de la muñeca) |
+| Fernando | 1.71 m | 24 300 | brazos a 30° bajo la horizontal, manos en punta; rodillas juntas |
+| Sanguinetti | 1.72 m | 24 400 | lentes; camisa larga de mangas anchas; vino girado 135° |
+| Charlie | 1.68 m | 24 400 | brazos en A; el piso del escaneo vino inclinado; tela suelta entre las piernas |
 
 **Captura.** Cada integrante se escaneó con KIRI Engine (fotogrametría con el celular, de pie y quieto). El escaneo
 crudo está en `recursos/escaneos/<nombre>/` (OBJ, MTL y textura JPG).
@@ -140,11 +140,19 @@ de base, pero se rehace la malla:
    del volumen (un rayo que choca por detrás); las telas sueltas no, y se borran. Las piernas que se tocaban se separan
    con una franja de 12 mm en el medio.
 3. Retopología: la superficie se cierra (cada hueco aparte; uno que va de una pierna a la otra no se tapa, sería una
-   cortina), se reduce por colapso de aristas a 10 mil cuadriláteros parejos (triángulos unidos de a dos) y se suaviza
-   un poco para quitar bultos chicos.
-4. UV nuevas: se calculan sobre una copia muy suavizada (con los bultos del escaneo el corte automático hacía miles de
+   cortina), se reduce por colapso de aristas a una malla pareja de cuadriláteros (triángulos unidos de a dos) y se
+   suaviza un poco para quitar bultos chicos. La cabeza (del cuello para arriba) casi no se reduce ni se suaviza:
+   conserva unas 7 mil caras del escaneo para nariz, labios y ojos.
+4. Boca: la malla se corta en la línea de los labios, entre las comisuras (plano z = boca), para que la mandíbula baje
+   el labio de abajo sin estirar la piel. Detrás de los labios se agregan el interior de la boca (oscuro) y los dientes
+   de arriba y de abajo. La boca se busca en el perfil y en el color de la textura, centrada en la punta de la nariz
+   (el escaneo no siempre queda en x = 0). En Alonso y Fernando la sombra bajo el labio inferior engañaba a la
+   detección: la altura de la línea de los labios se midió a mano sobre el render (`boca` en `referencias/avatares.json`).
+5. UV nuevas: se calculan sobre una copia muy suavizada (con los bultos del escaneo el corte automático hacía miles de
    islas chicas que perdían el color) y se copian a la malla real, que tiene la misma topología.
-5. Textura: se hornea en Cycles el color del escaneo sobre las UV nuevas (rayos desde la malla nueva hacia la del
+   El cuerpo y la cabeza tienen texturas separadas de 2048 × 2048 (`<nombre>_textura.jpg` y `<nombre>_cara.jpg`):
+   con una sola textura la cara quedaba borrosa.
+6. Textura: se hornea en Cycles el color del escaneo sobre las UV nuevas (rayos desde la malla nueva hacia la del
    escaneo, con la fuente como emisión para leer el color sin luces). Donde el rayo no encuentra escaneo (las tapas)
    se rellena con el promedio de los píxeles vecinos.
 
@@ -193,8 +201,9 @@ Vistas de control: `docs/img/avatares_modelo.jpg`.
    - la boca va entre el mentón y la punta de la nariz; si el color de la textura muestra una línea oscura entre los
      labios cerca de esa altura, se usa esa línea;
    - huesos nuevos `Mandibula` (gira delante de la oreja) y `ComisuraIzq`/`ComisuraDer`, hijos de `Head`;
-   - los pesos de la mandíbula van de la línea de los labios hacia abajo, con curvas suaves hacia los costados y el
-     cuello.
+   - entre las comisuras el borde de abajo del corte es todo de la mandíbula y el de arriba de la cabeza; hacia los
+     costados y el cuello los pesos pasan con curvas suaves;
+   - el interior de la boca y los dientes de abajo siguen a la mandíbula; los de arriba, a la cabeza.
 
 `docs/img/avatares_rig.jpg` muestra, para cada uno, las articulaciones sobre la malla, una pose de caminata y la boca
 cerrada y abierta.
@@ -206,7 +215,7 @@ cerrada y abierta.
 - Los 25 agentes se reparten entre los 4 avatares (agente i → avatar i mod 4). El agente 0 es el brigadista y usa el
   avatar de Alonso.
 - Visemas (`Habla.h`): reposo, A, E, I, O, U, M/B/P, F/V y consonante. Cada uno da la abertura de la mandíbula (de 0 a
-  14°) y el desplazamiento de las comisuras. Un texto se pasa letra por letra a visemas (vocales 90 ms, consonantes
+  11°) y el desplazamiento de las comisuras. Un texto se pasa letra por letra a visemas (vocales 90 ms, consonantes
   60 ms, pausas en la puntuación) y la boca pasa de una forma a otra en unos 50 ms. Con voz real, la secuencia se estira
   a la duración del audio. `F7` hace hablar al agente seleccionado.
 
@@ -214,7 +223,7 @@ Simplificaciones de los avatares:
 - Las manos son modeladas (no salen del escaneo) y de un solo color de piel; la cara y la ropa sí son del escaneo, con
   la luz que había al escanear.
 - La ropa se deforma con el cuerpo, sin simulación de tela.
-- No hay interior de la boca: al abrirla se estira la textura.
+- El interior de la boca es simple (una cavidad oscura y dos filas de dientes, sin lengua).
 - Entre los muslos queda la costura del corte.
 
 ## Controles
