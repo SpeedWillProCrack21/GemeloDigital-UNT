@@ -30,3 +30,7 @@ Imagenes referencias UNIVERSIDAD/
 GemeloDigital/recursos/avatares/*/*_limpio.blend
 GemeloDigital/recursos/avatares/*/*_modelo.blend
 __pycache__/
+
+# fotos de la cara de los integrantes: datos personales, no se suben
+referencias/fotos_cara/
+GemeloDigital/recursos/avatares/*/*_mapas.npz

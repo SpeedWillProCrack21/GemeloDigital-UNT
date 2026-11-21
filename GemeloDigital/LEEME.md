@@ -163,6 +163,28 @@ Dos intentos que no sirvieron:
 
 Vistas de control: `docs/img/avatares_modelo.jpg`.
 
+**Cara desde fotos (Alonso).** El escaneo dejó la cara borrosa y con reflejos en los lentes. Con 15 fotos del propio
+integrante (con su consentimiento; las fotos quedan en `referencias/fotos_cara/`, fuera del repositorio) se rehizo la
+textura de la cara:
+1. `herramientas/cara_desde_foto.py` (Blender) hornea, para cada píxel de la textura de la cabeza, su posición y su
+   normal en el modelo, y saca con un rayo la posición 3D de 9 puntos marcados a mano (comisuras, centro de la boca,
+   fosas nasales, cejas; `referencias/cara_Alonso.json`). Los ojos no sirven de referencia: en el escaneo los tapa el
+   reflejo de los lentes.
+2. `herramientas/proyectar_foto.py` (Python con OpenCV):
+   - la foto frontal viene espejada (cámara delantera; el texto del parche de la pared se lee al revés) y se voltea;
+   - con `solvePnP` y los 9 puntos se calcula dónde estaba el celular, probando focales: queda la de menor error de
+     reproyección (1205 px, error medio 5.4 px, cámara a 0.34 m de la cara);
+   - cada píxel de la cara se proyecta en la foto y toma su color si esa parte mira a la cámara (normal contra
+     dirección de vista) y no la tapa otra (prueba de profundidad);
+   - el color de la foto se acerca al de la textura del escaneo (media y desviación por canal) y se mezcla con un
+     peso suave: solo la cara, de la ceja al mentón; en sienes y pelo la forma no calza con la foto y queda el
+     escaneo.
+
+   La textura del escaneo queda en `Alonso_cara_escaneo.jpg`.
+
+Orden para rehacer un avatar: `limpiar_escaneo.py` → `modelar_avatar.py` → (si hay fotos) `cara_desde_foto.py` y
+`proyectar_foto.py` → `rig_escaneo.py`.
+
 **Rig propio** (`herramientas/rig_escaneo.py`, Blender 5.3, salida `recursos/avatares/<nombre>/<nombre>.fbx`):
 1. Malla del modelo nuevo: unos 23 600 triángulos (cuerpo y dos manos de 1800).
 2. Esqueleto de Mixamo (65 huesos, sin las telas del personaje original) escalado a la altura. Cada hueso que se mueve

@@ -1,0 +1,16 @@
+{
+  "_nota": "Puntos de la cara marcados a mano. foto: pixeles (x, y) de la foto ya volteada si espejo es true (la camara frontal guarda la imagen espejada: el texto del parche de la pared se lee al reves). modelo: (x, z) en metros sobre el render frontal del modelo; la y la saca un rayo. La foto no se sube al repositorio (referencias/fotos_cara/ esta en .gitignore).",
+  "foto": "referencias/fotos_cara/Alonso/foto_11.jpg",
+  "espejo": true,
+  "puntos": [
+    { "nombre": "comisura derecha",      "foto": [399, 802], "modelo": [-0.027, 1.495] },
+    { "nombre": "comisura izquierda",    "foto": [599, 805], "modelo": [ 0.036, 1.492] },
+    { "nombre": "centro de la boca",     "foto": [499, 800], "modelo": [ 0.006, 1.497] },
+    { "nombre": "fosa nasal derecha",    "foto": [465, 700], "modelo": [-0.004, 1.524] },
+    { "nombre": "fosa nasal izquierda",  "foto": [541, 700], "modelo": [ 0.016, 1.524] },
+    { "nombre": "ceja derecha, centro",  "foto": [391, 492], "modelo": [-0.024, 1.580] },
+    { "nombre": "ceja izquierda, centro","foto": [616, 492], "modelo": [ 0.040, 1.580] },
+    { "nombre": "ceja derecha, adentro", "foto": [461, 497], "modelo": [-0.006, 1.577] },
+    { "nombre": "ceja izquierda, adentro","foto": [551, 500], "modelo": [ 0.022, 1.579] }
+  ]
+}
