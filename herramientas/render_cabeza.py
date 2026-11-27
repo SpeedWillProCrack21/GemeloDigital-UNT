@@ -14,7 +14,12 @@ from mathutils import Vector
 LADO = 600          # pixeles de cada vista
 DISTANCIA = 0.75    # metros de la camara al centro de la cabeza
 
-arg = sys.argv[sys.argv.index("--") + 1:]
+todo = sys.argv[sys.argv.index("--") + 1:]
+# opciones: --angulos 0,45,90 (90 = perfil), --cuerpo (cuerpo entero), --forma A (blend shape de la boca al 100 %)
+ANGULOS = [float(a) for a in todo[todo.index("--angulos") + 1].split(",")] if "--angulos" in todo else [0, 45, -45]
+CUERPO = "--cuerpo" in todo
+FORMA = todo[todo.index("--forma") + 1] if "--forma" in todo else None
+arg = [a for i, a in enumerate(todo) if not a.startswith("--") and not (i > 0 and todo[i - 1] in ("--angulos", "--forma"))]
 N = arg[0]
 base = os.path.abspath("GemeloDigital/recursos")
 fbx = os.path.abspath(arg[1]) if len(arg) > 1 else os.path.join(base, "avatares", N, N + ".fbx")
@@ -24,6 +29,14 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=fbx)
 cara = json.load(open(os.path.join(base, "avatares", N, N + "_medidas.json")))["cara"]
 centro = Vector((cara["x0"], cara["yb"] + 0.09, cara["boca"] + 0.06))
+if CUERPO:
+    centro = Vector((0, 0, 0.88))
+    DISTANCIA = 5.2
+# al importar el FBX los blend shapes quedan al 100 %: se ponen en 0 salvo el pedido
+for o in bpy.data.objects:
+    if o.type == 'MESH' and o.data.shape_keys:
+        for k in o.data.shape_keys.key_blocks[1:]:
+            k.value = 1.0 if k.name == FORMA else 0.0
 
 sc = bpy.context.scene
 sc.render.engine = 'BLENDER_WORKBENCH'
@@ -38,7 +51,8 @@ sc.view_settings.view_transform = 'Standard'
 
 # el avatar mira hacia -y; su izquierda es +x
 vistas = []
-for nombre, ang in (("frente", 0), ("izq", 45), ("der", -45)):
+for ang in ANGULOS:
+    nombre = "v%d" % len(vistas)
     a = math.radians(ang)
     pos = centro + Vector((math.sin(a), -math.cos(a), 0)) * DISTANCIA
     cd = bpy.data.cameras.new(nombre)
@@ -57,7 +71,7 @@ for nombre, ang in (("frente", 0), ("izq", 45), ("der", -45)):
     os.remove(archivo)
 
 tira = np.concatenate(vistas, axis=1)
-img = bpy.data.images.new("tira", 3 * LADO, LADO, alpha=True)
+img = bpy.data.images.new("tira", len(vistas) * LADO, LADO, alpha=True)
 img.pixels[:] = tira.ravel()
 img.filepath_raw = salida
 img.file_format = 'PNG'

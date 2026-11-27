@@ -25,9 +25,15 @@ import numpy as np
 import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions, vision
 
-NOMBRE, VERSION = sys.argv[1], sys.argv[2]
-AVATAR = os.path.join("GemeloDigital", "recursos", "avatares", NOMBRE)
-SALIDA = os.path.join("GemeloDigital", "recursos", "escaneos", NOMBRE, "intentos", VERSION)
+# se fijan con preparar() (tambien los usa retro_textura.py)
+NOMBRE = AVATAR = SALIDA = None
+
+
+def preparar(nombre, version):
+    global NOMBRE, AVATAR, SALIDA
+    NOMBRE = nombre
+    AVATAR = os.path.join("GemeloDigital", "recursos", "avatares", nombre)
+    SALIDA = os.path.join("GemeloDigital", "recursos", "escaneos", nombre, "intentos", version)
 MODELO_MP = os.path.join("herramientas", "modelos", "face_landmarker.task")
 
 # indices de la malla de MediaPipe (468 puntos); derecho/izquierdo de la persona
@@ -91,6 +97,8 @@ def rasterizar(p2, tris, ancho, alto, z=None):
 def muestrear(img, x, y):
     """color de img en las posiciones (x, y) con interpolacion bilineal (remap en bloques de 1024)"""
     n, w = len(x), 1024
+    if n == 0:
+        return np.zeros((0,) + img.shape[2:], img.dtype)
     h = (n + w - 1) // w
     mx = np.zeros(h * w, np.float32)
     my = np.zeros(h * w, np.float32)
@@ -184,13 +192,24 @@ def a_3d(cab, tri, bar, uv):
 # ---------------------------------------------------------------- camara de la foto
 
 def camara(p3, p2, ancho, alto):
-    """solvePnP con focal inicial = ancho de la imagen y centro optico en el centro; despues refinado con LM"""
+    """solvePnP con focal inicial = ancho de la imagen y centro optico en el centro; despues refinado con LM.
+    Se prueban varios metodos y solo valen las poses con la cara delante de la camara (la otra solucion,
+    detras de la cabeza, tambien puede dar poco error)"""
     K = np.array([[ancho, 0, ancho / 2], [0, ancho, alto / 2], [0, 0, 1]], dtype=np.float64)
-    ok, r, t = cv2.solvePnP(p3, p2, K, None, flags=cv2.SOLVEPNP_ITERATIVE)
-    r, t = cv2.solvePnPRefineLM(p3, p2, K, None, r, t)
-    pr, _ = cv2.projectPoints(p3, r, t, K, None)
-    err = np.sqrt(((pr.reshape(-1, 2) - p2) ** 2).sum(1))
-    return K, cv2.Rodrigues(r)[0], t.ravel(), err
+    mejor = None
+    for metodo in (cv2.SOLVEPNP_SQPNP, cv2.SOLVEPNP_EPNP, cv2.SOLVEPNP_ITERATIVE):
+        ok, r, t = cv2.solvePnP(p3, p2, K, None, flags=metodo)
+        if not ok:
+            continue
+        r, t = cv2.solvePnPRefineLM(p3, p2, K, None, r, t)
+        R = cv2.Rodrigues(r)[0]
+        if ((p3 @ R.T + t.ravel())[:, 2] < 0.1).any():
+            continue
+        pr, _ = cv2.projectPoints(p3, r, t, K, None)
+        err = np.sqrt(((pr.reshape(-1, 2) - p2) ** 2).sum(1))
+        if mejor is None or err.mean() < mejor[3].mean():
+            mejor = (K, R, t.ravel(), err)
+    return mejor
 
 
 def informar(fotos, camaras, nombres):
@@ -613,4 +632,6 @@ def margen(tex, hay, pasos=6):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-main()
+if __name__ == "__main__":
+    preparar(sys.argv[1], sys.argv[2])
+    main()

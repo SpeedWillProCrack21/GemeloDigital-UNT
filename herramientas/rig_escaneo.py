@@ -18,6 +18,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from cuerpo import Cuerpo, Color, medir_cara, LADOS
 import lentes
+import visemas
 
 args = sys.argv[sys.argv.index("--") + 1:]
 CONFIG, NOMBRE = args[0], args[1]
@@ -26,6 +27,10 @@ VISTA = args[args.index("--vista") + 1] if "--vista" in args else None
 OTRA_CARA = os.path.abspath(args[args.index("--cara") + 1]) if "--cara" in args else None
 OTROS_LENTES = os.path.abspath(args[args.index("--lentes") + 1]) if "--lentes" in args else None
 OTRA_SALIDA = os.path.abspath(args[args.index("--salida") + 1]) if "--salida" in args else None
+# estilo retro: otro modelo (.blend) y su textura, y las formas de la boca como blend shapes
+OTRO_MODELO = os.path.abspath(args[args.index("--modelo") + 1]) if "--modelo" in args else None
+OTRA_TEXTURA = os.path.abspath(args[args.index("--textura") + 1]) if "--textura" in args else None
+VISEMAS = "--visemas" in args
 
 cfg = json.load(open(CONFIG, encoding="utf-8"))
 A = next(a for a in cfg["avatares"] if a["nombre"] == NOMBRE)
@@ -579,7 +584,12 @@ def probar(arm, ob, h, carpeta):
 
 def main():
     print("Rig", NOMBRE)
-    bpy.ops.wm.open_mainfile(filepath=os.path.join(CARPETA, NOMBRE + "_modelo.blend"))
+    bpy.ops.wm.open_mainfile(filepath=OTRO_MODELO or os.path.join(CARPETA, NOMBRE + "_modelo.blend"))
+    if OTRA_TEXTURA:
+        for img in bpy.data.images:
+            if img.filepath and img.filepath.endswith("_horneado.png"):
+                img.filepath = OTRA_TEXTURA
+                img.reload()
     for o in [o for o in bpy.data.objects if o.type == 'CAMERA']:
         bpy.data.objects.remove(o)
     ob = preparar_malla()
@@ -621,6 +631,8 @@ def main():
     bpy.ops.object.mode_set(mode='OBJECT')
     poner_pesos(ob, arm, W, nombres)
     lo = poner_lentes(ob, arm)
+    if VISEMAS:
+        visemas.poner_visemas(ob, cara)
     if OTRA_CARA:
         for img in bpy.data.images:
             if img.filepath and os.path.basename(img.filepath) == NOMBRE + "_cara.jpg":

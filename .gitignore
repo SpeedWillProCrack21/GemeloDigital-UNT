@@ -44,3 +44,5 @@ GemeloDigital/recursos/escaneos/*/intentos/*/puntos_foto_*
 GemeloDigital/recursos/avatares/*/*_cabeza.npz
 # modelo de MediaPipe (se descarga, ver herramientas/proyectar_cara.py)
 herramientas/modelos/
+GemeloDigital/recursos/escaneos/*/intentos/*/*_malla.npz
+GemeloDigital/recursos/escaneos/*/intentos/*/*.blend
