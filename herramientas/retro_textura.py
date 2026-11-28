@@ -6,7 +6,7 @@
 # 4. la cara: la foto de frente da la camara (MediaPipe + solvePnP), el color de la piel, de los ojos y de los
 #    labios, y donde va cada rasgo. Los rasgos se dibujan sobre el plano de la foto (ojos grandes, cejas,
 #    nariz con sombra, boca) y se llevan a la textura proyectando cada texel con esa camara;
-# 5. si usa lentes, su forma para modelarlos aparte.
+# 5. si usa lentes, se borran de la foto; con --lentes, ademas su forma para modelarlos aparte.
 # py herramientas/retro_textura.py Alonso retro_v1
 # Entrada: <N>_horneado.png y <N>_malla.npz (estilo_retro.py), referencias/cara_<N>.json (fotos)
 # Salida:  <N>_retro.png y <N>_lentes.json en la misma carpeta
@@ -267,12 +267,18 @@ def main():
             mej0 = cv2.fillPoly(np.zeros((alto, ancho), np.uint8), [lm[[50, 101, 36, 205]].astype(np.int32),
                                                                      lm[[280, 330, 266, 425]].astype(np.int32)], 1) > 0
             ref = np.median(juego[mej0], 0).astype(np.float32)
-            zona = cv2.dilate(vidrio, np.ones((25, 25), np.uint8))
+            # donde estaban los vidrios y el marco queda un velo claro y el borde del aro: ahi va el tono de la
+            # mejilla con solo un poco de la luz de la foto (los ojos y las cejas se respetan)
+            zona = cv2.dilate(vidrio | marco, np.ones((31, 31), np.uint8))
+            ojos_px = np.linalg.norm(lm[33] - lm[263])
             for idx in (pc.OJO_DER, pc.OJO_IZQ, CEJA_DER, CEJA_IZQ):
-                cv2.fillPoly(zona, [cv2.convexHull(lm[idx].astype(np.int32))], 0)
-            f = cv2.GaussianBlur(zona, (0, 0), 6).astype(np.float32)[:, :, None] / 255.0 * 0.6
+                h = np.zeros_like(zona)
+                cv2.fillPoly(h, [cv2.convexHull(lm[idx].astype(np.int32))], 255)
+                zona &= ~cv2.dilate(h, np.ones((int(0.04 * ojos_px) | 1,) * 2, np.uint8))
+            f = cv2.GaussianBlur(zona, (0, 0), 5).astype(np.float32)[:, :, None] / 255.0
             J = juego.astype(np.float32)
-            tono = ref * (J.mean(2, keepdims=True) / ref.mean())
+            luz = cv2.GaussianBlur(J.mean(2), (0, 0), 8)[:, :, None] / ref.mean()
+            tono = ref * np.clip(luz, 0.85, 1.05)
             juego = np.clip(J * (1 - f) + tono * f, 0, 255).astype(np.uint8)
         cv2.imwrite(os.path.join(carpeta, "foto_de_juego.jpg"), juego)
 
@@ -328,6 +334,12 @@ def main():
     L_real = lab(real)
     es_piel |= (np.abs(P[:, 0] - medidas["x0"]) > 0.2) & (L_real[:, 1] > 133) & (L_real[:, 0] > 80)
     es_pelo = (etiqueta == g_pelo) & ~es_piel
+    # en la cara no hay pelo debajo de los ojos salvo detras de las orejas (lo gris de las mejillas eran
+    # los lentes pintados del escaneo)
+    z_ojos = 0.5 * (lm3d["ojo derecho afuera"][2] + lm3d["ojo izquierdo afuera"][2])
+    cara_baja = cabeza & es_pelo & (P[:, 2] < z_ojos - 0.005) & (P[:, 1] < -0.005)
+    es_pelo &= ~cara_baja
+    es_piel |= cara_baja
     if es_piel.any():
         color[es_piel] = recolor(es_piel, piel, (0.8, 1.15))
     if es_pelo.any():
@@ -350,7 +362,7 @@ def main():
     C = -R.T @ t
     vista = C - P
     vista /= np.linalg.norm(vista, axis=1, keepdims=True)
-    en_cara = ovalo[yi, xi] * visible * pc.suave(0.15, 0.35, (Nn * vista).sum(1))
+    en_cara = ovalo[yi, xi] * visible * pc.suave(0.35, 0.6, (Nn * vista).sum(1))
     if juego is not None:
         # la cara es la foto como textura de juego; en la frente, lo oscuro de la foto es el flequillo
         de_foto = pc.muestrear(juego, x, y).astype(np.float32)
@@ -364,12 +376,12 @@ def main():
         color[sien] = recolor(sien, pelo, (0.6, 1.7))
         # la piel de la cabeza que la foto no cubre (costados, cuello): solo la luz suave del escaneo, asi no
         # quedan las rayas de los lentes pintados
-        resto = cabeza & es_piel & (en_cara < 0.5) & ~sien
+        resto = cabeza & es_piel & (en_cara < 0.8) & ~sien
         luz = np.zeros((th, tw), np.float32)
         luz[filas, cols] = lum / (np.median(lum[es_piel]) + 1e-6)
         luz = cv2.GaussianBlur(luz, (0, 0), 10)[filas, cols]
-        suave_piel = piel[None] * np.clip(luz, 0.85, 1.1)[:, None]
-        mezcla = (1 - en_cara[resto] * 2)[:, None]
+        suave_piel = piel[None] * np.clip(luz, 0.92, 1.05)[:, None]
+        mezcla = np.clip(1 - en_cara[resto] * 1.25, 0, 1)[:, None]
         color[resto] = suave_piel[resto] * mezcla + color[resto] * (1 - mezcla)
     else:
         # sin foto: la cara del escaneo con los rasgos dibujados encima
@@ -388,7 +400,8 @@ def main():
     cv2.imwrite(os.path.join(carpeta, nombre + "_retro.png"), out)
 
     # 5. lentes
-    if datos and datos.get("usa_lentes", "lentes" in datos):
+    # los lentes 3D solo si se piden con --lentes (en el estilo retro van sin lentes: se borran de la foto)
+    if datos and "--lentes" in sys.argv and datos.get("usa_lentes", "lentes" in datos):
         _, marco, vidrio = pc.quitar_lentes(foto, lm, False)
         geo = pc.lentes_3d(lm, vidrio, K, R, t, lm3d, cab, P[::5], pc.orejas(datos, cab))
         geo["color"] = [0.02, 0.02, 0.025]
