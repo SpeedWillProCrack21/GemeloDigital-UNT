@@ -19,6 +19,7 @@ todo = sys.argv[sys.argv.index("--") + 1:]
 ANGULOS = [float(a) for a in todo[todo.index("--angulos") + 1].split(",")] if "--angulos" in todo else [0, 45, -45]
 CUERPO = "--cuerpo" in todo
 FORMA = todo[todo.index("--forma") + 1] if "--forma" in todo else None
+JUEGO = "--juego" in todo      # luz de juego: principal calida, relleno azulado, luz de borde y brillo en la piel
 arg = [a for i, a in enumerate(todo) if not a.startswith("--") and not (i > 0 and todo[i - 1] in ("--angulos", "--forma"))]
 N = arg[0]
 base = os.path.abspath("GemeloDigital/recursos")
@@ -48,6 +49,33 @@ sc.world.color = (0, 0, 0)
 sc.render.resolution_x = sc.render.resolution_y = LADO
 sc.render.image_settings.file_format = 'PNG'
 sc.view_settings.view_transform = 'Standard'
+if JUEGO:
+    for motor in ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'):
+        try:
+            sc.render.engine = motor
+            break
+        except TypeError:
+            pass
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.06, 0.09, 1)
+    sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.6
+    for o in bpy.data.objects:
+        if o.type != 'MESH':
+            continue
+        for m in o.data.materials:
+            b = next((n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None) if m and m.use_nodes else None
+            if b:
+                b.inputs["Roughness"].default_value = 0.15 if "Lentes" in m.name else 0.55
+                b.inputs["Specular IOR Level"].default_value = 0.35
+    for nombre, pos, color, fuerza in (("principal", (-1.2, -2.0, 2.4), (1.0, 0.93, 0.85), 55),
+                                       ("relleno", (1.8, -1.6, 1.4), (0.75, 0.82, 1.0), 18),
+                                       ("borde", (0.6, 2.2, 2.2), (1.0, 1.0, 1.0), 70)):
+        ld = bpy.data.lights.new(nombre, 'AREA')
+        ld.size, ld.color, ld.energy = 1.5, color, fuerza
+        lo = bpy.data.objects.new(nombre, ld)
+        lo.location = Vector(pos) + Vector((0, 0, centro.z - 1.4))
+        lo.rotation_euler = (Vector((0, 0, centro.z)) - lo.location).to_track_quat('-Z', 'Y').to_euler()
+        sc.collection.objects.link(lo)
 
 # el avatar mira hacia -y; su izquierda es +x
 vistas = []
