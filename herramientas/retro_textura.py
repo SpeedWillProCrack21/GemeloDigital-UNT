@@ -19,6 +19,7 @@ import numpy as np
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import proyectar_cara as pc
+import forma_cara
 
 GRUPOS = 8
 SATURACION = 1.25
@@ -117,6 +118,79 @@ def foto_de_juego(foto, lm):
         f = mezclar(capa_de(lambda m: cv2.polylines(m, [linea], False, 255, max(2, int(0.018 * ojos)), cv2.LINE_AA)),
                     (25, 20, 20), 0.75)
     return np.clip(f, 0, 255).astype(np.uint8)
+
+
+def pintar_cara(foto, lm, piel, pelo, escala=2):
+    """rasgos pintados con bordes suaves, en su lugar y tamano real: cuencas un poco oscuras, ojos (blanco
+    apagado, iris oscuro grande, pupila y brillo, linea del parpado), cejas, fosas nasales, labios y la linea
+    de la boca. Devuelve color y opacidad sobre el plano de la foto (a doble resolucion)."""
+    alto, ancho = foto.shape[:2]
+    H, W = alto * escala, ancho * escala
+    capa = np.zeros((H, W, 3), np.float32)
+    opaco = np.zeros((H, W), np.float32)
+    P = lm * escala
+    ojos = np.linalg.norm(P[33] - P[263])
+    piel = np.array(piel, np.float32)
+
+    def poner(dibujo, color, fuerza=1.0, blur=1.5):
+        m = np.zeros((H, W), np.uint8)
+        dibujo(m)
+        m = cv2.GaussianBlur(m, (0, 0), blur).astype(np.float32) / 255.0 * fuerza
+        capa[:] = capa * (1 - m[:, :, None]) + np.array(color, np.float32) * m[:, :, None]
+        opaco[:] = np.maximum(opaco, m)
+
+    def poli(idx, k=1.0, k_alto=None):
+        """el contorno agrandado k veces (y k_alto veces en lo alto, perpendicular a la linea de las esquinas)"""
+        q = P[idx]
+        c = q.mean(0)
+        d = q - c
+        if k_alto is not None:
+            e = P[idx[8]] - P[idx[0]]
+            e /= np.linalg.norm(e)
+            n = np.array([-e[1], e[0]])
+            d = np.outer(d @ e, e) * k + np.outer(d @ n, n) * k_alto
+            return (c + d).astype(np.int32)
+        return (c + d * k).astype(np.int32)
+    # cuencas de los ojos: una sombra muy suave
+    for idx in (pc.OJO_DER, pc.OJO_IZQ):
+        poner(lambda m, i=idx: cv2.fillPoly(m, [poli(i, 1.6, 2.6)], 255), piel * 0.8, 0.6, 0.06 * ojos)
+    # cejas
+    for ceja in (CEJA_DER, CEJA_IZQ):
+        poner(lambda m, c=ceja: cv2.fillPoly(m, [poli(c, 1.05)], 255, cv2.LINE_AA), np.array(pelo) * 1.1 + 8, 0.95, 2.0)
+    # ojos
+    for idx, c_iris in ((pc.OJO_DER, 468), (pc.OJO_IZQ, 473)):
+        forma_ojo = poli(idx, 1.3, 2.1)
+        blanco = np.zeros((H, W), np.uint8)
+        cv2.fillPoly(blanco, [forma_ojo], 255, cv2.LINE_AA)
+        poner(lambda m: cv2.fillPoly(m, [forma_ojo], 255, cv2.LINE_AA), (200, 205, 210), 1.0, 1.2)
+        largo = np.linalg.norm(P[idx[0]] - P[idx[8]])
+        r = 0.28 * largo
+        ci = tuple(P[c_iris].astype(int))
+
+        def recortado(dib):
+            def f(m):
+                dib(m)
+                m[:] = np.minimum(m, blanco)
+            return f
+        poner(recortado(lambda m: cv2.circle(m, ci, int(r), 255, -1, cv2.LINE_AA)), (35, 45, 60), 1.0, 1.0)
+        poner(recortado(lambda m: cv2.circle(m, ci, int(0.45 * r), 255, -1, cv2.LINE_AA)), (12, 10, 10), 1.0, 0.8)
+        br = (int(ci[0] - 0.3 * r), int(ci[1] - 0.3 * r))
+        poner(recortado(lambda m: cv2.circle(m, br, max(2, int(0.2 * r)), 255, -1, cv2.LINE_AA)), (235, 235, 235), 0.9, 0.6)
+        linea = P[[idx[8]] + idx[9:] + [idx[0]]].astype(np.int32)
+        poner(lambda m: cv2.polylines(m, [linea], False, 255, max(2, int(0.022 * ojos)), cv2.LINE_AA), (30, 25, 25), 0.9, 1.2)
+    # nariz: las fosas y una sombra debajo
+    for a in (98, 327):
+        c = (0.55 * P[a] + 0.45 * P[2]).astype(int)
+        poner(lambda m, c=c: cv2.ellipse(m, tuple(c), (int(0.045 * ojos), int(0.022 * ojos)), 0, 0, 360, 255, -1),
+              piel * 0.55, 0.8, 0.015 * ojos)
+    poner(lambda m: cv2.ellipse(m, tuple((P[2] + (0, 0.03 * ojos)).astype(int)), (int(0.12 * ojos), int(0.03 * ojos)),
+                                0, 0, 360, 255, -1), piel * 0.8, 0.5, 0.03 * ojos)
+    # boca: labios algo mas rojos y oscuros que la piel, y la linea entre ellos
+    labio = piel * np.array([0.78, 0.72, 0.9], np.float32)
+    poner(lambda m: cv2.fillPoly(m, [P[LABIOS].astype(np.int32)], 255, cv2.LINE_AA), labio, 0.9, 2.0)
+    poner(lambda m: cv2.polylines(m, [P[LINEA_BOCA].astype(np.int32)], False, 255, max(2, int(0.02 * ojos)), cv2.LINE_AA),
+          labio * 0.55, 0.9, 1.2)
+    return capa, opaco
 
 
 def dibujar_cara(foto, lm, piel, pelo, escala=2, sobre_foto=False):
@@ -225,6 +299,27 @@ def main():
     Nn = (cab["N"][T] * B[:, :, None]).sum(1)
     Nn /= np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-12
 
+    # 0. forma de la cara desde la foto (los vertices de la cara se corrigen en profundidad)
+    ruta_datos = os.path.join("referencias", "cara_%s.json" % nombre)
+    datos = json.load(open(ruta_datos, encoding="utf-8")) if os.path.exists(ruta_datos) else None
+    if datos:
+        f = datos["fotos"][0]
+        foto0 = cv2.imread(f["archivo"])
+        if f.get("espejo"):
+            foto0 = foto0[:, ::-1].copy()
+        q3 = pc.detectar(foto0, con_z=True)
+        img0, _, tri0, bar0 = pc.render_frente(cab, [tex, tex])
+        lm0 = pc.detectar(img0)
+        if q3 is not None and lm0 is not None:
+            S = [pc.a_3d(cab, tri0, bar0, lm0[i]) for i in range(len(lm0))]
+            V_nuevo, movidos = forma_cara.rehacer(cab, S, q3[:len(lm0)], medidas)
+            cab["V"] = V_nuevo
+            cab["N"] = forma_cara.normales(V_nuevo, cab["tris"])
+            np.savez_compressed(os.path.join(carpeta, nombre + "_forma.npz"), indices=movidos, posiciones=V_nuevo[movidos])
+            P = (cab["V"][T] * B[:, :, None]).sum(1)
+            Nn = (cab["N"][T] * B[:, :, None]).sum(1)
+            Nn /= np.linalg.norm(Nn, axis=1, keepdims=True) + 1e-12
+
     # 1 y 2. colores planos
     mapa, centros, filtrada = colores_planos(tex, hay)
     etiqueta = mapa[filas, cols]
@@ -238,8 +333,6 @@ def main():
     lm3d = {n: pc.a_3d(cab, tri, bar, lm_r[i]) for n, i in pc.PUNTOS.items()}
     nombres = [n for n in pc.PUNTOS if lm3d[n] is not None]
     p3 = np.array([lm3d[n] for n in nombres])
-    ruta_datos = os.path.join("referencias", "cara_%s.json" % nombre)
-    datos = json.load(open(ruta_datos, encoding="utf-8")) if os.path.exists(ruta_datos) else None
     if datos:
         f = datos["fotos"][0]
         foto = cv2.imread(f["archivo"])
@@ -368,21 +461,31 @@ def main():
         de_foto = pc.muestrear(juego, x, y).astype(np.float32)
         flequillo = visible & (P[:, 2] > lm3d["ojo derecho afuera"][2] + 0.015) & (de_foto.mean(1) < 0.45 * piel.mean()) &             (pc.suave(0.15, 0.35, (Nn * vista).sum(1)) > 0.5)
         color[flequillo] = pelo
-        color = color * (1 - en_cara[:, None]) + de_foto * en_cara[:, None]
+        # cara pintada como en los juegos de la epoca: piel pareja (la forma la dan la malla y la luz), solo una
+        # sombra muy suave sacada de la foto, y los rasgos pintados con bordes suaves donde estan en la foto
+        color = color * (1 - en_cara[:, None]) + piel[None] * en_cara[:, None]
+        # toda la piel de la cabeza y del cuello con el mismo tono: la sombra suave sale de la foto en la cara y
+        # del escaneo (muy difuminado) en los costados; asi no quedan cortes ni restos del escaneo
+        cuello = (P[:, 2] > medidas["menton"] - 0.08) & (np.abs(P[:, 0] - medidas["x0"]) < 0.075) & (L_real[:, 0] > 70)
+        z_ojo = 0.5 * (lm3d["ojo derecho afuera"][2] + lm3d["ojo izquierdo afuera"][2])
+        y_ojo = 0.5 * (lm3d["ojo derecho afuera"][1] + lm3d["ojo izquierdo afuera"][1])
+        sien = cabeza & (en_cara < 0.3) & (P[:, 2] > z_ojo + 0.01) & (P[:, 1] > y_ojo + 0.025)
+        # dentro del ovalo de la cara no hay pelo (salvo el flequillo): lo oscuro de los ojos y las cejas del
+        # escaneo no es pelo, los rasgos se pintan despues
+        es_pelo &= ~(en_cara > 0.3)
+        toda = (cabeza | cuello) & ~es_pelo & ~flequillo & ~sien
+        # la piel va pareja: la sombra la pone la luz del motor sobre la forma de la cara
+        color[toda] = piel[None]
+        capa, opaco = pintar_cara(foto, lm, piel, pelo)
+        rasgo = pc.muestrear(capa, x * 2, y * 2).astype(np.float32)
+        # los rasgos no se apagan en las cuencas de los ojos (ahi la piel mira un poco de costado)
+        a = pc.muestrear(opaco, x * 2, y * 2).reshape(-1) * visible * (ovalo[yi, xi] > 0.5)
+        color = color * (1 - a[:, None]) + rasgo * a[:, None]
         # sienes: entre la ceja y la oreja va pelo (en las fotos de costado el pelo baja hasta la oreja)
         z_ojo = 0.5 * (lm3d["ojo derecho afuera"][2] + lm3d["ojo izquierdo afuera"][2])
         y_ojo = 0.5 * (lm3d["ojo derecho afuera"][1] + lm3d["ojo izquierdo afuera"][1])
         sien = cabeza & (en_cara < 0.3) & (P[:, 2] > z_ojo + 0.01) & (P[:, 1] > y_ojo + 0.025)
         color[sien] = recolor(sien, pelo, (0.6, 1.7))
-        # la piel de la cabeza que la foto no cubre (costados, cuello): solo la luz suave del escaneo, asi no
-        # quedan las rayas de los lentes pintados
-        resto = cabeza & es_piel & (en_cara < 0.8) & ~sien
-        luz = np.zeros((th, tw), np.float32)
-        luz[filas, cols] = lum / (np.median(lum[es_piel]) + 1e-6)
-        luz = cv2.GaussianBlur(luz, (0, 0), 10)[filas, cols]
-        suave_piel = piel[None] * np.clip(luz, 0.92, 1.05)[:, None]
-        mezcla = np.clip(1 - en_cara[resto] * 1.25, 0, 1)[:, None]
-        color[resto] = suave_piel[resto] * mezcla + color[resto] * (1 - mezcla)
     else:
         # sin foto: la cara del escaneo con los rasgos dibujados encima
         capa, opaco = dibujar_cara(foto, lm, piel, pelo)
@@ -392,11 +495,29 @@ def main():
 
     out = tex.copy()
     out[filas, cols] = np.clip(color, 0, 255).astype(np.uint8)
+    # el borde del pelo sin escalones: ahi el color se promedia con sus vecinos (sin salir de la isla UV)
+    if juego is not None:
+        pelo_m = np.zeros((th, tw), np.uint8)
+        pelo_m[filas, cols] = (es_pelo | flequillo | sien).astype(np.uint8) * 255
+        borde = (cv2.dilate(pelo_m, np.ones((7, 7), np.uint8)) > 0) & (cv2.erode(pelo_m, np.ones((7, 7), np.uint8)) == 0) & hay
+        isla0 = hay.astype(np.float32)
+        prom = cv2.GaussianBlur(out.astype(np.float32) * isla0[:, :, None], (0, 0), 3) /             (cv2.GaussianBlur(isla0, (0, 0), 3)[:, :, None] + 1e-6)
+        out[borde] = np.clip(prom[borde], 0, 255).astype(np.uint8)
     # bordes suaves entre zonas (pelo y piel, ropa), como una textura filtrada de la epoca
     isla = hay.astype(np.float32)
     suave_tex = cv2.GaussianBlur(out.astype(np.float32) * isla[:, :, None], (0, 0), 1.2) /         (cv2.GaussianBlur(isla, (0, 0), 1.2)[:, :, None] + 1e-6)
     out[filas, cols] = np.clip(suave_tex[filas, cols], 0, 255).astype(np.uint8)
     out = pc.margen(out, hay, 8)
+    # el resto de la textura (fuera de las islas) toma el color de la isla mas cercana: al alejarse, la
+    # tarjeta usa versiones reducidas de la textura (mipmaps) y el negro de afuera se meteria por las costuras
+    vacio = ~(cv2.dilate(hay.astype(np.uint8), np.ones((17, 17), np.uint8)) > 0)
+    _, etiquetas_px = cv2.distanceTransformWithLabels(vacio.astype(np.uint8), cv2.DIST_L2, 5,
+                                                       labelType=cv2.DIST_LABEL_PIXEL)
+    ys, xs = np.nonzero(~vacio)
+    cerca = np.zeros(etiquetas_px.max() + 1, np.int64)
+    cerca[etiquetas_px[ys, xs]] = ys * tw + xs
+    plano = out.reshape(-1, 3)
+    out[vacio] = plano[cerca[etiquetas_px[vacio]]]
     cv2.imwrite(os.path.join(carpeta, nombre + "_retro.png"), out)
 
     # 5. lentes

@@ -118,13 +118,16 @@ DETECTOR = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOption
     base_options=BaseOptions(model_asset_path=MODELO_MP), num_faces=1))
 
 
-def detectar(img):
-    """los 478 puntos de MediaPipe en pixeles, o None si no encuentra la cara"""
+def detectar(img, con_z=False):
+    """los 478 puntos de MediaPipe en pixeles, o None si no encuentra la cara. Con con_z tambien la
+    profundidad de cada punto (en pixeles, mas chica = mas cerca de la camara)"""
     rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     res = DETECTOR.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
     if not res.face_landmarks:
         return None
     alto, ancho = img.shape[:2]
+    if con_z:
+        return np.array([(p.x * ancho, p.y * alto, p.z * ancho) for p in res.face_landmarks[0]])
     return np.array([(p.x * ancho, p.y * alto) for p in res.face_landmarks[0]])
 
 

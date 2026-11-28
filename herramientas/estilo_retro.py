@@ -6,6 +6,7 @@
 #          retro_textura.py)
 
 import bpy
+import json
 import os
 import sys
 import numpy as np
@@ -16,7 +17,8 @@ AVATAR = os.path.abspath(os.path.join("GemeloDigital", "recursos", "avatares", N
 SALIDA = os.path.abspath(os.path.join("GemeloDigital", "recursos", "escaneos", NOMBRE, "intentos", VERSION))
 TRIANGULOS = 10000      # objetivo de toda la malla
 TEX = 1024
-ESCALA_CABEZA = 3.0     # la cabeza ocupa mas lugar en la textura (ahi va la cara dibujada)
+ESCALA_CABEZA = 2.5     # la cabeza ocupa mas lugar en la textura
+ESCALA_CARA = 7.0       # y el frente de la cara mas todavia (ojos, cejas, boca)
 
 
 def grupo(ob, nombre, pesos):
@@ -114,29 +116,37 @@ def main():
     for o in bpy.context.scene.objects:
         o.select_set(o == ob)
     V, cabeza, _, _ = zonas(ob)
-    es_cabeza = [bool(cabeza[list(p.vertices)].all()) for p in me.polygons]
-    # cabeza y cuerpo se despliegan por separado y despues se igualan las densidades (la cabeza x3)
-    for parte in (True, False):
-        for p, c in zip(me.polygons, es_cabeza):
-            p.select = (c == parte)
+    # tres partes con su propia densidad en la textura: cuerpo x1, cabeza x2.5 y el frente de la cara x7
+    # (ahi van los ojos, las cejas y la boca)
+    cara = json.load(open(os.path.join(AVATAR, NOMBRE + "_medidas.json")))["cara"]
+    frente = ((V[:, 2] > cara["menton"] - 0.01) & (V[:, 2] < cara["boca"] + 0.13) & (V[:, 1] < cara["yb"] + 0.045)
+              & (np.abs(V[:, 0] - cara["x0"]) < 0.075))
+    parte = [2 if frente[list(p.vertices)].all() else (1 if cabeza[list(p.vertices)].all() else 0) for p in me.polygons]
+    for k_parte, angulo in ((2, 1.4), (1, 1.15), (0, 1.15)):
+        for p, c in zip(me.polygons, parte):
+            p.select = (c == k_parte)
         bpy.ops.object.mode_set(mode='EDIT')
-        bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004)
+        bpy.ops.uv.smart_project(angle_limit=angulo, island_margin=0.004)
         bpy.ops.object.mode_set(mode='OBJECT')
     uvd = me.uv_layers["retro"].data
 
-    def densidad(parte):
-        a3 = sum(p.area for p, c in zip(me.polygons, es_cabeza) if c == parte)
+    def densidad(k_parte):
+        a3 = sum(p.area for p, c in zip(me.polygons, parte) if c == k_parte)
         a2 = 0.0
-        for p, c in zip(me.polygons, es_cabeza):
-            if c == parte:
+        for p, c in zip(me.polygons, parte):
+            if c == k_parte:
                 q = [uvd[l].uv for l in p.loop_indices]
                 a2 += 0.5 * abs(sum(q[i].x * q[i - 1].y - q[i - 1].x * q[i].y for i in range(len(q))))
-        return a2 / a3
-    k = (ESCALA_CABEZA ** 2 * densidad(False) / densidad(True)) ** 0.5
-    for p, c in zip(me.polygons, es_cabeza):
-        if c:
-            for l in p.loop_indices:
-                uvd[l].uv = uvd[l].uv * k
+        return a2 / max(a3, 1e-9)
+    base = densidad(0)
+    for k_parte, escala in ((1, ESCALA_CABEZA), (2, ESCALA_CARA)):
+        if densidad(k_parte) == 0:
+            continue
+        k = (escala ** 2 * base / densidad(k_parte)) ** 0.5
+        for p, c in zip(me.polygons, parte):
+            if c == k_parte:
+                for l in p.loop_indices:
+                    uvd[l].uv = uvd[l].uv * k
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
     bpy.ops.uv.select_all(action='SELECT')

@@ -31,6 +31,8 @@ OTRA_SALIDA = os.path.abspath(args[args.index("--salida") + 1]) if "--salida" in
 OTRO_MODELO = os.path.abspath(args[args.index("--modelo") + 1]) if "--modelo" in args else None
 OTRA_TEXTURA = os.path.abspath(args[args.index("--textura") + 1]) if "--textura" in args else None
 VISEMAS = "--visemas" in args
+# forma de la cara corregida desde la foto (forma_cara.py): posiciones nuevas de algunos vertices
+OTRA_FORMA = os.path.abspath(args[args.index("--forma") + 1]) if "--forma" in args else None
 
 cfg = json.load(open(CONFIG, encoding="utf-8"))
 A = next(a for a in cfg["avatares"] if a["nombre"] == NOMBRE)
@@ -585,6 +587,13 @@ def probar(arm, ob, h, carpeta):
 def main():
     print("Rig", NOMBRE)
     bpy.ops.wm.open_mainfile(filepath=OTRO_MODELO or os.path.join(CARPETA, NOMBRE + "_modelo.blend"))
+    if OTRA_FORMA:
+        f = np.load(OTRA_FORMA)
+        me = bpy.data.objects[NOMBRE].data
+        for i, p in zip(f["indices"], f["posiciones"]):
+            me.vertices[int(i)].co = Vector(p)
+        me.update()
+        print("  forma de la cara: %d vertices de %s" % (len(f["indices"]), os.path.basename(OTRA_FORMA)))
     if OTRA_TEXTURA:
         for img in bpy.data.images:
             if img.filepath and img.filepath.endswith("_horneado.png"):
