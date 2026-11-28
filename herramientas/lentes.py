@@ -33,9 +33,9 @@ def repartir(p, n):
     return np.stack([np.interp(s, largo, q[:, k]) for k in range(3)], 1)
 
 
-def aro(bm, pts, ancho, fondo):
+def aro(bm, pts, ancho, fondo, radio=0.011):
     """anillo: contorno de afuera, el mismo achicado 'ancho' hacia adentro, y su copia 'fondo' hacia la cara"""
-    ext = repartir(redondear(pts), PUNTOS_ARO)
+    ext = repartir(redondear(pts, radio), PUNTOS_ARO)
     centro = ext.mean(0)
     _, _, vt = np.linalg.svd(ext - centro)
     normal = vt[2] if vt[2][1] > 0 else -vt[2]          # hacia la cara (+y)
@@ -80,8 +80,8 @@ def construir(nombre, geo, material):
     bm = bmesh.new()
     w, f = geo["ancho"], geo["fondo"]
     der, izq = np.array(geo["derecho"]), np.array(geo["izquierdo"])
-    aro(bm, der, w, f)
-    aro(bm, izq, w, f)
+    aro(bm, der, w, f, geo.get("radio", 0.011))
+    aro(bm, izq, w, f, geo.get("radio", 0.011))
     # puente: de la esquina de adentro de un aro a la del otro, un poco arqueado
     a, b = der[1] + (0, f / 2, -w / 2), izq[0] + (0, f / 2, -w / 2)
     medio = 0.5 * (a + b) + (0, -0.001, 0.0015)

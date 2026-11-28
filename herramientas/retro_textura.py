@@ -72,7 +72,19 @@ def colores_planos(tex, hay):
     return mapa, bgr(reales), f
 
 
-def dibujar_cara(foto, lm, piel, pelo, escala=2):
+def foto_de_juego(foto):
+    """la foto como textura de juego de esa epoca: piel lisa y plastica (filtro que conserva bordes, dos
+    pasadas), pocos tonos por canal y algo mas de color"""
+    f = cv2.edgePreservingFilter(foto, flags=1, sigma_s=40, sigma_r=0.3)
+    f = cv2.edgePreservingFilter(f, flags=1, sigma_s=40, sigma_r=0.3)
+    f = (np.round(f.astype(np.float32) / 6) * 6).clip(0, 255).astype(np.uint8)
+    f = cv2.GaussianBlur(f, (0, 0), 1.5)
+    hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV).astype(np.float32)
+    hsv[:, :, 1] = np.clip(hsv[:, :, 1] * 1.15, 0, 255)
+    return cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2BGR)
+
+
+def dibujar_cara(foto, lm, piel, pelo, escala=2, sobre_foto=False):
     """los rasgos estilizados sobre el plano de la foto (a doble resolucion): color y opacidad"""
     alto, ancho = foto.shape[:2]
     W, H = ancho * escala, alto * escala
@@ -104,31 +116,35 @@ def dibujar_cara(foto, lm, piel, pelo, escala=2):
     labio = 0.5 * piel + 0.5 * labio * np.array([0.9, 0.85, 1.1])
     contorno = np.array(pelo) * 0.6
 
-    # boca: labios y la linea entre ellos
+    # boca: labios y la linea entre ellos (sobre la foto, los labios ya estan)
     m = nueva()
     cv2.fillPoly(m, [P[LABIOS].astype(np.int32)], 255, cv2.LINE_AA)
-    poner(cv2.GaussianBlur(m, (0, 0), 1.5), labio)
+    if not sobre_foto:
+        poner(cv2.GaussianBlur(m, (0, 0), 1.5), labio)
     m = nueva()
     cv2.polylines(m, [P[LINEA_BOCA].astype(np.int32)], False, 255, max(2, int(0.035 * ojos)), cv2.LINE_AA)
     poner(m, np.array(labio) * 0.45)
     # nariz: sombra debajo de la punta y a los costados de las fosas
     m = nueva()
+    if sobre_foto:
+        m[:] = 0
     # un arco corto debajo de la punta de la nariz
     c = P[2] - (0, 0.03 * ojos)
     cv2.ellipse(m, tuple(c.astype(int)), (int(0.13 * ojos), int(0.05 * ojos)), 0, 15, 165, 255,
                 max(2, int(0.028 * ojos)), cv2.LINE_AA)
-    poner(cv2.GaussianBlur(m, (0, 0), 0.015 * ojos), np.array(piel) * 0.75)
+    if not sobre_foto:
+        poner(cv2.GaussianBlur(m, (0, 0), 0.015 * ojos), np.array(piel) * 0.75)
     # cejas: el contorno de cada ceja, un poco engrosado
     for ceja in (CEJA_DER, CEJA_IZQ):
         m = nueva()
         cv2.fillPoly(m, [P[ceja].astype(np.int32)], 255, cv2.LINE_AA)
         m = cv2.dilate(m, np.ones((int(0.025 * ojos) | 1,) * 2, np.uint8))
-        poner(cv2.GaussianBlur(m, (0, 0), 1.0), pelo)
+        poner(cv2.GaussianBlur(m, (0, 0), 1.0) // (2 if sobre_foto else 1), pelo)
     # ojos grandes: blanco, iris del color de la foto, pupila negra y un brillo
     for ojo, c_iris in ((pc.OJO_DER, 468), (pc.OJO_IZQ, 473)):
         a, b = P[ojo[0]], P[ojo[8]]                       # esquinas
         centro = P[ojo].mean(0)
-        largo = np.linalg.norm(a - b) * 1.25
+        largo = np.linalg.norm(a - b) * (1.12 if sobre_foto else 1.25)
         alto_ojo = largo * 0.52
         ang = np.degrees(np.arctan2(b[1] - a[1], b[0] - a[0]))
         eje = (int(largo / 2), int(alto_ojo / 2))
@@ -147,8 +163,9 @@ def dibujar_cara(foto, lm, piel, pelo, escala=2):
         poner(np.minimum(m, blanco), (250, 250, 250))
         # contorno: fino abajo, grueso arriba (el parpado)
         m = nueva()
-        cv2.ellipse(m, cen, eje, ang, 0, 360, 255, max(2, int(0.03 * ojos)), cv2.LINE_AA)
-        cv2.ellipse(m, cen, eje, ang, 180, 360, 255, max(3, int(0.06 * ojos)), cv2.LINE_AA)
+        k = 0.6 if sobre_foto else 1.0
+        cv2.ellipse(m, cen, eje, ang, 0, 360, 255, max(2, int(0.03 * k * ojos)), cv2.LINE_AA)
+        cv2.ellipse(m, cen, eje, ang, 180, 360, 255, max(3, int(0.06 * k * ojos)), cv2.LINE_AA)
         poner(m, contorno)
     return capa, opaco
 
@@ -203,6 +220,26 @@ def main():
         foto, lm = img, lm_r
         K, R, t = cam_r
     alto, ancho = foto.shape[:2]
+    juego = None
+    if datos:
+        if datos.get("usa_lentes", "lentes" in datos):
+            foto_limpia, marco, vidrio = pc.quitar_lentes(foto, lm, False)
+        else:
+            foto_limpia = foto
+        juego = foto_de_juego(foto_limpia)
+        if datos.get("usa_lentes", "lentes" in datos):
+            # detras del vidrio queda un tinte (rosado o azul): se lleva al tono de la mejilla con su misma luz
+            mej0 = cv2.fillPoly(np.zeros((alto, ancho), np.uint8), [lm[[50, 101, 36, 205]].astype(np.int32),
+                                                                     lm[[280, 330, 266, 425]].astype(np.int32)], 1) > 0
+            ref = np.median(juego[mej0], 0).astype(np.float32)
+            zona = cv2.dilate(vidrio, np.ones((25, 25), np.uint8))
+            for idx in (pc.OJO_DER, pc.OJO_IZQ, CEJA_DER, CEJA_IZQ):
+                cv2.fillPoly(zona, [cv2.convexHull(lm[idx].astype(np.int32))], 0)
+            f = cv2.GaussianBlur(zona, (0, 0), 6).astype(np.float32)[:, :, None] / 255.0 * 0.6
+            J = juego.astype(np.float32)
+            tono = ref * (J.mean(2, keepdims=True) / ref.mean())
+            juego = np.clip(J * (1 - f) + tono * f, 0, 255).astype(np.uint8)
+        cv2.imwrite(os.path.join(carpeta, "foto_de_juego.jpg"), juego)
 
     # 3. en la cabeza solo pelo y piel. La piel es el grupo mas parecido a la piel de la foto (mejillas)
     mej = cv2.fillPoly(np.zeros((alto, ancho), np.uint8), [lm[[50, 101, 36, 205]].astype(np.int32),
@@ -236,8 +273,20 @@ def main():
     color = cv2.cvtColor(hsv.astype(np.uint8)[None], cv2.COLOR_HSV2BGR)[0].astype(np.float32)
     # toda la piel (cara, cuello, brazos y manos) de un solo tono: el de la piel de la cara
     piel = color[etiqueta == g_piel].mean(0) if (etiqueta == g_piel).any() else centros[g_piel]
-    color[etiqueta == g_piel] = piel
     pelo = centros[g_pelo] * 0.8
+    if juego is not None:
+        # el tono de la piel y del pelo salen de la foto
+        piel = np.median(juego[mej], 0).astype(np.float32)
+        gris = cv2.cvtColor(juego, cv2.COLOR_BGR2GRAY)
+        arriba = np.zeros((alto, ancho), bool)
+        y_cejas = int(min(lm[CEJA_DER][:, 1].min(), lm[CEJA_IZQ][:, 1].min()))
+        x0c, x1c = int(lm[234][0]), int(lm[454][0])
+        arriba[max(0, y_cejas - int(0.6 * (x1c - x0c))):y_cejas, x0c:x1c] = True
+        pelo_px = arriba & (gris < 0.45 * np.median(gris[mej]))
+        if pelo_px.sum() > 100:
+            pelo = np.median(juego[pelo_px], 0).astype(np.float32)
+        color[etiqueta == g_pelo] = pelo + DETALLE * (color[etiqueta == g_pelo] - centros[g_pelo])
+    color[etiqueta == g_piel] = piel
 
     # 4. la cara: texeles que la camara de la foto ve dentro del ovalo de la cara
     p2c, zc = pc.a_camara(K, R, t, cab["V"])
@@ -256,8 +305,21 @@ def main():
     # piel de un solo tono con sombreado suave (luz de frente y de arriba)
     luz = np.array([0.0, -1.0, 0.6]) / np.linalg.norm([0.0, -1.0, 0.6])
     sombreado = 0.86 + 0.14 * np.clip(Nn @ luz, 0, 1)
-    color = color * (1 - en_cara[:, None]) + (piel * sombreado[:, None]) * en_cara[:, None]
-    capa, opaco = dibujar_cara(foto, lm, piel, pelo)
+    if juego is not None:
+        # cara de la foto estilizada; en la frente, lo oscuro de la foto es el flequillo
+        de_foto = pc.muestrear(juego, x, y).astype(np.float32)
+        gris_t = de_foto.mean(1)
+        flequillo = visible & (P[:, 2] > lm3d["ojo derecho afuera"][2] + 0.015) & (gris_t < 0.45 * piel.mean()) &             (pc.suave(0.15, 0.35, (Nn * vista).sum(1)) > 0.5)
+        color[flequillo] = pelo
+        color = color * (1 - en_cara[:, None]) + de_foto * en_cara[:, None]
+        # sienes: entre la ceja y la oreja va pelo (en las fotos de costado el pelo baja hasta la oreja)
+        z_ojo = 0.5 * (lm3d["ojo derecho afuera"][2] + lm3d["ojo izquierdo afuera"][2])
+        y_ojo = 0.5 * (lm3d["ojo derecho afuera"][1] + lm3d["ojo izquierdo afuera"][1])
+        sien = cabeza & (en_cara < 0.3) & (P[:, 2] > z_ojo + 0.01) & (P[:, 1] > y_ojo + 0.025)
+        color[sien] = pelo
+    else:
+        color = color * (1 - en_cara[:, None]) + (piel * sombreado[:, None]) * en_cara[:, None]
+    capa, opaco = dibujar_cara(foto, lm, piel, pelo, sobre_foto=juego is not None)
     rasgo = pc.muestrear(capa, x * 2, y * 2).astype(np.float32)
     a = pc.muestrear(opaco, x * 2, y * 2).reshape(-1) * visible * (en_cara > 0.2)
     color = color * (1 - a[:, None]) + rasgo * a[:, None]
@@ -272,6 +334,8 @@ def main():
         _, marco, vidrio = pc.quitar_lentes(foto, lm, False)
         geo = pc.lentes_3d(lm, vidrio, K, R, t, lm3d, cab, P[::5], pc.orejas(datos, cab))
         geo["color"] = [0.02, 0.02, 0.025]
+        # marco grueso y con las esquinas redondeadas, como el de la foto
+        geo["ancho"], geo["fondo"], geo["radio"] = 0.0065, 0.005, 0.016
         json.dump(geo, open(os.path.join(carpeta, nombre + "_lentes.json"), "w"), indent=1)
     # para revisar: de frente antes y despues
     vistas = [img, pc.render_frente(cab, [out, out])[0]]

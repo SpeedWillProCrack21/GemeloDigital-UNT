@@ -46,3 +46,5 @@ GemeloDigital/recursos/avatares/*/*_cabeza.npz
 herramientas/modelos/
 GemeloDigital/recursos/escaneos/*/intentos/*/*_malla.npz
 GemeloDigital/recursos/escaneos/*/intentos/*/*.blend
+GemeloDigital/recursos/escaneos/*/intentos/*/comparar_con_fotos.jpg
+GemeloDigital/recursos/escaneos/*/intentos/*/foto_de_juego.jpg
