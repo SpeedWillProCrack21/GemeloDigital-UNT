@@ -36,7 +36,10 @@
     "alto_piso": 5.45,
     "contrahuella": 0.17,
     "huella": 0.28,
-    "descanso_intermedio": 1.5
+    "descanso_intermedio": 1.5,
+    "pisos_abajo": 2,
+    "_salida_calle": "puerta del primer piso, en el muro del fondo del descanso; posicion provisional hasta tener fotos",
+    "salida_calle": { "x": 0.0, "ancho": 1.8, "alto": 2.4 }
   },
 
   "_frente": "Al entrar, la pizarra queda a la derecha: lado der -> frente 'inicio', lado izq -> frente 'fin'.",

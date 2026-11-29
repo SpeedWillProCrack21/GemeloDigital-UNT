@@ -35,6 +35,22 @@ puerta Cabina_Tecnicos 0.500 -53.000 0.90
 ambiente Cabina_Tecnicos oficina -1.900 -56.900 1.500 -53.000
 puerta Entrada_Principal 0.000 -0.000 1.60
 salida Escalera -2.600 2.550 1.50
+bajada -2.600 0.000 2.550
+bajada -3.000 0.000 2.550
+bajada -7.200 -2.725 2.550
+bajada -7.950 -2.725 2.550
+bajada -7.950 -2.725 0.850
+bajada -7.200 -2.725 0.850
+bajada -3.000 -5.450 0.850
+bajada -2.600 -5.450 2.550
+bajada -3.000 -5.450 2.550
+bajada -7.200 -8.175 2.550
+bajada -7.950 -8.175 2.550
+bajada -7.950 -8.175 0.850
+bajada -7.200 -8.175 0.850
+bajada -3.000 -10.900 0.850
+bajada 0.000 -10.900 1.700
+bajada 0.000 -10.900 5.400
 ambiente Descanso_Escalera paso -3.000 -0.000 3.000 3.400
 luminaria Laboratorio_A -10.433 5.150 -2.500
 luminaria Laboratorio_A -7.500 5.150 -2.500
@@ -125,4 +141,6 @@ luminaria Pasillo 0.000 5.150 -49.334
 luminaria Pasillo 0.000 5.150 -51.334
 luminaria Pasillo 0.000 5.150 -53.166
 luminaria Pasillo 0.000 5.150 -55.166
+luminaria Descanso_Piso2 0.000 -2.350 1.700
+luminaria Descanso_Piso1 0.000 -7.800 1.700
 luminaria Descanso 0.000 5.150 1.700

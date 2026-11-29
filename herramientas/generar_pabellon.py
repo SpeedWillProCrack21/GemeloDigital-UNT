@@ -81,6 +81,7 @@ COLORES = {
     "Panel": ((0.20, 0.11, 0.07, 1), 0.6),
     "Espejo": ((0.80, 0.83, 0.85, 1), 0.02),
     "Texto": ((0.05, 0.05, 0.05, 1), 1.0),
+    "Letrero": ((0.05, 0.55, 0.22, 1), 0.5),
 }
 
 
@@ -403,10 +404,10 @@ def poner(nombre, tipo, x, y, rot=0.0, z=0.0):
     return objeto(nombre, malla_compartida(tipo, f, mats), (x, y, z), rot)
 
 
-def luminaria(ambiente, nombre, x, y):
-    poner(nombre, "luminaria", x, y, 0.0, H)
+def luminaria(ambiente, nombre, x, y, z=H):
+    poner(nombre, "luminaria", x, y, 0.0, z)
     mx, mz = motor(x, y)
-    luminarias.append("luminaria %s %.3f %.3f %.3f" % (ambiente, mx, H - 0.1, mz))
+    luminarias.append("luminaria %s %.3f %.3f %.3f" % (ambiente, mx, z - 0.1, mz))
 
 
 # ---------------- ambientes ----------------
@@ -717,11 +718,14 @@ def fachada(nombre, y, muro_id):
 
 
 def escalera():
-    """descanso frente a la entrada y escalera de dos tramos que baja por el lado izquierdo"""
+    """descanso frente a la entrada y escalera de dos tramos por piso que baja por el lado izquierdo, del tercer
+    piso al primero; en el primero esta la salida de la facultad"""
     E = M["escalera"]
     fd, w = E["fondo_descanso"], E["ancho_tramo"]
-    n = int(round(E["alto_piso"] / 2 / E["contrahuella"]))
-    r = E["alto_piso"] / 2 / n
+    pisos = E["pisos_abajo"]
+    alto = E["alto_piso"]
+    n = int(round(alto / 2 / E["contrahuella"]))
+    r = alto / 2 / n
     h = E["huella"]
     xi = -A / 2                              # borde del descanso donde empieza la escalera
     xl = xi - (n - 1) * h                    # inicio del descanso intermedio
@@ -729,30 +733,77 @@ def escalera():
     e = T / 2
     t1 = (-fd + e, -fd + e + w)              # tramo que baja desde el descanso
     t2 = (-e - w, -e)                        # tramo de regreso al piso de abajo
+    zb = -pisos * alto                       # nivel del primer piso
 
     bloque("Piso_Descanso", xi, -fd, -0.2, A / 2, 0.0, 0.0, "Piso")
     bm = bmesh.new()
-    for i in range(n - 1):
-        top = -(i + 1) * r
-        caja(bm, xi - (i + 1) * h, t1[0], top - 0.25, xi - i * h, t1[1], top)
-    for j in range(n - 1):
-        top = -n * r - (j + 1) * r
-        caja(bm, xl + j * h, t2[0], top - 0.25, xl + (j + 1) * h, t2[1], top)
-    caja(bm, xf, -fd + e, -n * r - 0.2, xl, -e, -n * r)
+    for k in range(pisos):
+        z = -k * alto
+        for i in range(n - 1):
+            top = z - (i + 1) * r
+            caja(bm, xi - (i + 1) * h, t1[0], top - 0.25, xi - i * h, t1[1], top)
+        for j in range(n - 1):
+            top = z - n * r - (j + 1) * r
+            caja(bm, xl + j * h, t2[0], top - 0.25, xl + (j + 1) * h, t2[1], top)
+        caja(bm, xf, -fd + e, z - n * r - 0.2, xl, -e, z - n * r)
     objeto("Escalera", malla("Escalera", bm, ["Tarima"]))
 
-    zb = -E["alto_piso"]
+    # descansos de los pisos de abajo; el del primero cubre toda la caja
+    for k in range(1, pisos + 1):
+        z = -k * alto
+        x0 = xf if k == pisos else xi
+        bloque("Piso_Descanso_%d" % (3 - k), x0, -fd, z - 0.2, A / 2, 0.0, z, "Piso")
+        luminaria("Descanso_Piso%d" % (3 - k), "Luminaria_Descanso_%d" % (3 - k), 0.0, -fd / 2, z + 3.2)
+
     bloque("Muro_Escalera_Ojo", xl, t1[1], zb, xi, t2[0], 1.0, "Pared")
     bloque("Baranda_Descanso", xi - 0.05, t2[0], 0.0, xi + 0.05, 0.0, 1.0, "Metal")
-    bloque("Muro_Escalera_Fondo", xf - T, -fd - T, zb, A / 2 + T, -fd, H, "Pared")
     bloque("Muro_Escalera_Lado", xf - T, -fd, zb, xf, 0.0, H, "Pared")
-    bloque("Muro_Descanso_Lado", A / 2, -fd, 0.0, A / 2 + T, 0.0, H, "Pared")
+    bloque("Muro_Descanso_Lado", A / 2, -fd, zb, A / 2 + T, 0.0, H, "Pared")
     bloque("Techo_Escalera", xf - T, -fd - T, H, A / 2 + T, -e, H + G["grosor_losa"], "Techo")
     luminaria("Descanso", "Luminaria_Descanso", 0.0, -fd / 2)
+
+    # muro del lado de los pasillos de abajo (arriba lo cierra la fachada del tercer piso)
+    bloque("Muro_Escalera_Frente", xf - T, -e, zb, A / 2 + T, e, -0.2, "Pared")
+    # puerta cerrada al pasillo del segundo piso (ese pasillo no se modela)
+    for k in range(1, pisos):
+        z = -k * alto
+        for d in (-1, 1):
+            bloque("Puerta_Piso%d_%d" % (3 - k, d + 2), min(d * 0.01, d * 0.8), -e - 0.04, z,
+                   max(d * 0.01, d * 0.8), -e, z + 2.4, "Puerta")
+
+    # muro del fondo con el vano de la salida en el primer piso
+    s = E["salida_calle"]
+    u0, u1 = s["x"] - s["ancho"] / 2, s["x"] + s["ancho"] / 2
+    zd = zb + s["alto"]
+    for nom, a, b, z0, z1 in (("Izq", xf - T, u0, zb, H), ("Der", u1, A / 2 + T, zb, H), ("Dintel", u0, u1, zd, H)):
+        bloque("Muro_Escalera_Fondo_" + nom, a, -fd - T, z0, b, -fd, z1, "Pared")
+    # dos hojas abiertas hacia afuera
+    for d, bis in ((-1, u0), (1, u1)):
+        bloque("Puerta_Calle_%d" % (d + 2), bis, -fd - T - s["ancho"] / 2, zb, bis - d * 0.05, -fd - T, zd, "Puerta")
+    marco("Marco_Salida_Calle", True, -fd - T / 2, u0, u1, zb, zd, 1)
+    bloque("Letrero_Salida", s["x"] - 0.4, -fd, zd + 0.15, s["x"] + 0.4, -fd + 0.03, zd + 0.45, "Letrero")
+    # vereda de afuera: la fachada se modela con las fotos
+    bloque("Vereda_Salida", xf - 2.0, -fd - 7.0, zb - 0.2, A / 2 + 4.0, -fd - T, zb, "Vereda")
 
     # el punto de evacuacion es el inicio del tramo que baja
     mx, mz = motor(xi + 0.4, (t1[0] + t1[1]) / 2)
     datos.append("salida Escalera %.3f %.3f %.2f" % (mx, mz, w))
+    # recorrido de bajada (x altura z en el motor), para la escena de la escalera
+    def punto(x, y, z):
+        px, pz = motor(x, y)
+        datos.append("bajada %.3f %.3f %.3f" % (px, z, pz))
+    y1, y2 = (t1[0] + t1[1]) / 2, (t2[0] + t2[1]) / 2
+    for k in range(pisos):
+        z = -k * alto
+        punto(xi + 0.4, y1, z)
+        punto(xi, y1, z)
+        punto(xl, y1, z - n * r)
+        punto((xf + xl) / 2, y1, z - n * r)
+        punto((xf + xl) / 2, y2, z - n * r)
+        punto(xl, y2, z - n * r)
+        punto(xi, y2, z - alto)
+    punto(s["x"], -fd / 2, zb)
+    punto(s["x"], -fd - 2.0, zb)
     mx0, mz0 = motor(xi, 0.0)
     mx1, mz1 = motor(A / 2, -fd)
     datos.append("ambiente Descanso_Escalera paso %.3f %.3f %.3f %.3f" % (mx0, mz0, mx1, mz1))

@@ -56,7 +56,8 @@ void rehacerTrazado() {
         pos.push_back(p ? p->posicion : glm::vec3(0));
         puntual.push_back(p != NULL);
     }
-    glm::vec3 mn(escena.limMin.x, -0.6f, escena.limMin.z), mx(escena.limMax.x, escena.ALTURA_TECHO + 0.7f, escena.limMax.z);
+    // desde el primer piso, para que las luces de la escalera tengan sus sombras
+    glm::vec3 mn(escena.limMin.x, min(escena.limMin.y, -0.6f), escena.limMin.z), mx(escena.limMax.x, escena.ALTURA_TECHO + 0.7f, escena.limMax.z);
     bvh.calcularVisibilidad(pos, puntual, mn, mx, 0.4f);
     bvh.iluminarTriangulos(escena.luces);
     cout << "Ray tracing precalculado en " << glfwGetTime() - t0 << " s" << endl;

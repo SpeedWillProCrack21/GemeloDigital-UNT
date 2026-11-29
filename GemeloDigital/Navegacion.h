@@ -34,6 +34,7 @@ private:
     // Lo que queda a la altura del cuerpo bloquea; lo que esta al ras es piso.
     void rasterizar(glm::vec3 a, glm::vec3 b, glm::vec3 c, vector<char>& bloqueo) {
         float yMin = min(a.y, min(b.y, c.y)), yMax = max(a.y, max(b.y, c.y));
+        if (yMax < -0.3f) return;   // pisos de abajo de la escalera
         bool esPiso = yMax < Y_PISO;
         if (!esPiso && (yMin > Y_CUERPO || yMax < Y_PISO)) return;
 

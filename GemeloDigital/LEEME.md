@@ -61,7 +61,10 @@ iluminación aplanada (división entre un desenfoque gaussiano), 2×2 baldosas c
 sin costura; normales y rugosidad salen de la junta y la luminancia.
 
 Simplificaciones del pabellón:
-- Es el tercer piso: solo se modela este piso y el primer tramo de la escalera que baja.
+- La facultad tiene 3 pisos. Se modela completo el tercero; de los otros dos, la caja de escalera con sus descansos.
+  En el primero está la salida a la calle (posición provisional hasta tener fotos de la fachada). La puerta del
+  pasillo del segundo piso está cerrada. La simulación todavía navega solo el tercer piso; `pabellon_datos.txt`
+  ya trae los puntos del recorrido de bajada (líneas `bajada`).
 - Hay una sola entrada (mampara de vidrio hacia el descanso de la escalera). Un agente cuenta como evacuado al
   llegar al inicio de la escalera.
 - Cada ambiente tiene una sola puerta. La ruta alternativa dentro del piso es la vuelta por la secretaría
@@ -108,6 +111,10 @@ salen del mapa de sombras); cada ambiente es una luz puntual, por eso puertas, c
 fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más opacos en ángulo rasante).
 
 ## Avatares de los integrantes
+**Versión en uso:** el escaneo original de cada integrante con su textura, solo limpio y con esqueleto. La retopología,
+las manos modeladas, la cara desde fotos y los lentes que se describen más abajo se probaron y se descartaron; quedan
+en el historial.
+
 | Integrante | Altura | Triángulos | Observaciones del escaneo |
 |---|---|---|---|
 | Alonso (brigadista) | 1.68 m | 24 300 | brazos en T; el escaneo perdió las manos (los antebrazos terminan antes de la muñeca) |
