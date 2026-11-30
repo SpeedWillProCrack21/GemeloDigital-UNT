@@ -475,20 +475,25 @@ public:
             if (a->estado == EVACUADO) continue;
             Avatar* av = avatares[a->avatar];
             Animador* an = a->anim;
-            // la velocidad se filtra y cada cambio tiene dos umbrales: asi no parpadea entre dos animaciones
-            an->rapidez += (glm::length(a->vel) - an->rapidez) * min(1.0f, 8.0f * dt);
+            // la velocidad se filtra y parar o arrancar usa dos umbrales: asi no parpadea entre animaciones
+            an->rapidez += (glm::length(a->vel) - an->rapidez) * min(1.0f, 6.0f * dt);
             float v = an->rapidez, ritmo = 1.0f;
-            bool corria = an->clip() == av->correr, andaba = corria || an->clip() == av->caminar;
+            bool andaba = an->clip() == av->caminar;
             Clip* c = av->reposo;
             if (a->tendido()) c = av->reposo;
             else if (a->girando) c = av->giro;
-            else if (v > (corria ? 1.8f : 2.2f)) { c = av->correr; ritmo = max(0.55f, v / c->avance); }
-            else if (v > (andaba ? 0.15f : 0.3f)) { c = av->caminar; ritmo = min(2.0f, max(0.5f, v / c->avance)); }
+            else if (v > (andaba ? 0.15f : 0.3f)) c = av->caminar;
             else if (a->estado == ADVERTIR || a->estado == ESPERAR || a->estado == ATRAPADO) c = av->reaccion;
 
-            a->anim->poner(c, c == av->reaccion ? a->id * 1.3f : 0.0f);
-            an->ritmo += (ritmo - an->ritmo) * min(1.0f, 6.0f * dt);
-            a->anim->avanzar(dt, pausa ? 0.0f : an->ritmo);
+            an->poner(c, c == av->reaccion ? a->id * 1.3f : c == av->reposo ? a->id * 0.7f : 0.0f);
+            if (c == av->caminar) {
+                // de 1.6 a 3.8 m/s se pasa de caminar a correr (en medio queda un trote)
+                float objetivo = glm::smoothstep(1.6f, 3.8f, v);
+                an->carrera += (objetivo - an->carrera) * min(1.0f, 4.0f * dt);
+                ritmo = an->pasoPara(v);
+            }
+            an->ritmo = ritmo;
+            an->avanzar(dt, pausa ? 0.0f : ritmo);
             a->anim->calcular();
         }
     }
