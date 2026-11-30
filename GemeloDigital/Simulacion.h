@@ -474,17 +474,21 @@ public:
         for (Agente* a : agentes) {
             if (a->estado == EVACUADO) continue;
             Avatar* av = avatares[a->avatar];
-            float v = glm::length(a->vel), ritmo = 1.0f;
+            Animador* an = a->anim;
+            // la velocidad se filtra y cada cambio tiene dos umbrales: asi no parpadea entre dos animaciones
+            an->rapidez += (glm::length(a->vel) - an->rapidez) * min(1.0f, 8.0f * dt);
+            float v = an->rapidez, ritmo = 1.0f;
+            bool corria = an->clip() == av->correr, andaba = corria || an->clip() == av->caminar;
             Clip* c = av->reposo;
             if (a->tendido()) c = av->reposo;
             else if (a->girando) c = av->giro;
-            else if (v > 2.0f) { c = av->correr; ritmo = max(0.55f, v / c->avance); }
-            else if (v > 0.2f) { c = av->caminar; ritmo = min(2.0f, max(0.5f, v / c->avance)); }
+            else if (v > (corria ? 1.8f : 2.2f)) { c = av->correr; ritmo = max(0.55f, v / c->avance); }
+            else if (v > (andaba ? 0.15f : 0.3f)) { c = av->caminar; ritmo = min(2.0f, max(0.5f, v / c->avance)); }
             else if (a->estado == ADVERTIR || a->estado == ESPERAR || a->estado == ATRAPADO) c = av->reaccion;
 
-            if (pausa) ritmo = 0;
             a->anim->poner(c, c == av->reaccion ? a->id * 1.3f : 0.0f);
-            a->anim->avanzar(dt, ritmo);
+            an->ritmo += (ritmo - an->ritmo) * min(1.0f, 6.0f * dt);
+            a->anim->avanzar(dt, pausa ? 0.0f : an->ritmo);
             a->anim->calcular();
         }
     }

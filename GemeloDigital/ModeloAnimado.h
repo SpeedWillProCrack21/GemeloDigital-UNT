@@ -78,6 +78,84 @@ private:
         return r;
     }
 
+    // suavizado en el tiempo (promedio gaussiano de cada hueso): quita los golpes y temblores de la captura
+    void suavizar(Clip* c, float sigma) {
+        int n = c->cuadros.size(), radio = (int)ceil(sigma * 2.5f);
+        vector<vector<Pose>> original = c->cuadros;
+        for (int f = 0; f < n; f++)
+            for (size_t i = 0; i < nombres.size(); i++) {
+                glm::quat centro = original[f][i].r, suma(0, 0, 0, 0);
+                glm::vec3 t(0);
+                float total = 0;
+                for (int d = -radio; d <= radio; d++) {
+                    int g = c->bucle ? ((f + d) % n + n) % n : min(max(f + d, 0), n - 1);
+                    float w = exp(-0.5f * d * d / (sigma * sigma));
+                    glm::quat q = original[g][i].r;
+                    if (glm::dot(q, centro) < 0) q = -q;     // q y -q son el mismo giro
+                    suma = suma + q * w;
+                    t += original[g][i].t * w;
+                    total += w;
+                }
+                c->cuadros[f][i].r = glm::normalize(suma);
+                c->cuadros[f][i].t = t / total;
+            }
+    }
+
+    // las animaciones son de un personaje que se encorva: columna, cuello y cabeza se acercan a la postura
+    // de reposo del avatar, que esta derecha. cuanto: 0 deja la animacion igual, 1 deja el tronco quieto
+    void enderezar(Clip* c, float cuanto) {
+        for (size_t i = 0; i < nombres.size(); i++) {
+            const string& h = nombres[i];
+            float k = 0;
+            if (h.find("Spine") != string::npos) k = cuanto;
+            else if (h.find("Neck") != string::npos) k = min(1.0f, cuanto * 1.15f);
+            else if (h.find("Head") != string::npos && h.find("Top") == string::npos) k = cuanto;
+            else if (h.find("Shoulder") != string::npos) k = cuanto * 0.6f;     // hombros menos caidos
+            if (k <= 0) continue;
+            for (vector<Pose>& cuadro : c->cuadros) cuadro[i].r = glm::slerp(cuadro[i].r, reposo[i].r, k);
+        }
+    }
+
+    // angulo medio entre la vertical y la linea de la cadera al cuello (grados)
+    float inclinacion(Clip* c) {
+        int cuello = -1;
+        for (size_t i = 0; i < nombres.size() && cuello < 0; i++) if (nombres[i].find("Neck") != string::npos) cuello = i;
+        if (cadera < 0 || cuello < 0) return 0;
+        float suma = 0;
+        vector<glm::mat4> g(nombres.size());
+        for (vector<Pose>& cuadro : c->cuadros) {
+            for (size_t i = 0; i < nombres.size(); i++)
+                g[i] = padre[i] >= 0 ? g[padre[i]] * cuadro[i].matriz() : cuadro[i].matriz();
+            glm::vec3 d = glm::normalize(glm::vec3(g[cuello][3]) - glm::vec3(g[cadera][3]));
+            suma += glm::degrees(acos(glm::clamp(d.y, -1.0f, 1.0f)));
+        }
+        return suma / c->cuadros.size();
+    }
+
+    // lo que aun queda inclinado viene de la cadera: se gira el primer hueso de la columna para que la linea
+    // de la cadera al cuello se acerque a la que tiene el avatar en reposo
+    void levantarTronco(Clip* c, float cuanto) {
+        int cuello = -1, columna = -1;
+        for (size_t i = 0; i < nombres.size(); i++) {
+            if (cuello < 0 && nombres[i].find("Neck") != string::npos) cuello = i;
+            if (columna < 0 && nombres[i].find("Spine") != string::npos) columna = i;
+        }
+        if (cadera < 0 || cuello < 0 || columna < 0 || cuanto <= 0) return;
+        glm::vec3 derecho = glm::normalize(glm::vec3(globalReposo[cuello][3]) - glm::vec3(globalReposo[cadera][3]));
+        vector<glm::mat4> g(nombres.size());
+        for (vector<Pose>& cuadro : c->cuadros) {
+            for (size_t i = 0; i < nombres.size(); i++)
+                g[i] = padre[i] >= 0 ? g[padre[i]] * cuadro[i].matriz() : cuadro[i].matriz();
+            glm::vec3 d = glm::normalize(glm::vec3(g[cuello][3]) - glm::vec3(g[cadera][3]));
+            glm::vec3 eje = glm::cross(d, derecho);
+            float ang = acos(glm::clamp(glm::dot(d, derecho), -1.0f, 1.0f));
+            if (glm::length(eje) < 1e-5f) continue;
+            glm::quat enMundo = glm::angleAxis(ang * cuanto, glm::normalize(eje));
+            glm::quat qp = glm::quat_cast(giro(g[padre[columna]]));
+            cuadro[columna].r = glm::normalize(glm::conjugate(qp) * enMundo * qp * cuadro[columna].r);
+        }
+    }
+
     int buscar(const string& n) {
         for (size_t i = 0; i < nombres.size(); i++) if (nombres[i] == n) return i;
         return -1;
@@ -246,7 +324,8 @@ public:
     // Las animaciones son del personaje de Mixamo (mas alto): de cada hueso se toma solo la rotacion y el
     // largo queda el del modelo. La cadera pasa al espacio del modelo y su altura se escala por la razon
     // entre las alturas de cadera, asi los pies siguen tocando el piso.
-    Clip* cargarClip(const string& ruta, const string& nombre, bool bucle, float desde = 0, float hasta = -1) {
+    Clip* cargarClip(const string& ruta, const string& nombre, bool bucle, float desde = 0, float hasta = -1,
+                     float erguir = 0, float sigma = 1.0f, bool sinGiro = false) {
         ufbx_scene* s = abrir(ruta);
         if (!s || s->anim_stacks.count == 0) return NULL;
         ufbx_anim_stack* pila = s->anim_stacks.data[0];
@@ -295,7 +374,15 @@ public:
                 fin = p;
                 p.x = caderaModelo.x;
                 p.z = caderaModelo.z;
-                glm::mat4 L = invPadreModelo * glm::translate(glm::mat4(1.0f), p) * glm::mat4(giro(G));
+                // el rumbo lo pone la simulacion: al clip de giro se le quita lo que rota la cadera sobre la
+                // vertical (si no, el cuerpo gira dos veces y salta al repetirse)
+                glm::mat3 R = giro(G);
+                if (sinGiro) {
+                    glm::quat q = glm::quat_cast(R * glm::transpose(giro(globalReposo[cadera])));
+                    glm::quat vertical = glm::normalize(glm::quat(q.w, 0, q.y, 0));
+                    R = glm::mat3_cast(glm::conjugate(vertical)) * R;
+                }
+                glm::mat4 L = invPadreModelo * glm::translate(glm::mat4(1.0f), p) * glm::mat4(R);
                 cuadro[i].t = glm::vec3(L[3]);
                 cuadro[i].r = glm::normalize(glm::quat_cast(giro(L)));
             }
@@ -305,16 +392,21 @@ public:
 
         // en un bucle, los ultimos cuadros se acercan al primero para que no se note el salto
         if (bucle) {
-            int cierre = min(6, n / 4);
+            int cierre = min(12, n / 3);
             for (int k = 0; k < cierre; k++) {
-                float peso = (float)(k + 1) / (cierre + 1);
+                float peso = glm::smoothstep(0.0f, 1.0f, (float)(k + 1) / (cierre + 1));
                 vector<Pose>& cuadro = c->cuadros[n - cierre + k];
                 for (size_t i = 0; i < cuadro.size(); i++) cuadro[i] = Pose::mezclar(cuadro[i], c->cuadros[0][i], peso);
             }
         }
         ufbx_free_scene(s);
+        float antes = inclinacion(c);
+        enderezar(c, erguir);
+        levantarTronco(c, erguir);
+        suavizar(c, sigma);
         clips.push_back(c);
-        cout << "  animacion " << nombre << ": " << c->duracion << " s, " << n << " cuadros" << endl;
+        cout << "  animacion " << nombre << ": " << c->duracion << " s, " << n << " cuadros, tronco inclinado "
+             << antes << " -> " << inclinacion(c) << " grados" << endl;
         return c;
     }
 
@@ -339,12 +431,16 @@ private:
 public:
     vector<glm::mat4> paleta;   // matriz final de cada hueso, la que va al shader
     Habla habla;                // visemas de la boca
+    float rapidez;              // velocidad filtrada, para elegir la animacion sin saltos
+    float ritmo;                // ritmo filtrado del clip
 
     Animador(ModeloAnimado* m) {
         modelo = m;
         actual = previo = NULL;
         t = tPrevio = 0;
         mezcla = 1;
+        rapidez = 0;
+        ritmo = 1;
         global.resize(m->nombres.size());
         paleta.assign(max(1, m->numHuesos()), glm::mat4(1.0f));
     }
@@ -355,19 +451,21 @@ public:
         if (c == actual || !c) return;
         previo = actual;
         tPrevio = t;
+        // entre caminar y correr se conserva la fase del paso, asi no cambia de pie de golpe
+        if (actual && c->avance > 0.5f && actual->avance > 0.5f) desfase = t / actual->duracion * c->duracion;
         actual = c;
         t = desfase;
         mezcla = previo ? 0.0f : 1.0f;
     }
 
-    void avanzar(float dt, float ritmo = 1.0f) {
+    void avanzar(float dt, float velocidadClip = 1.0f) {
         habla.avanzar(dt);
         if (!actual) return;
-        t += dt * ritmo;
+        t += dt * velocidadClip;
         if (actual->bucle) t = fmod(t, actual->duracion);
         if (previo) {
-            tPrevio += dt;
-            mezcla += dt / 0.25f;    // la transicion dura un cuarto de segundo
+            tPrevio += dt * (velocidadClip > 0 ? 1.0f : 0.0f);    // el clip que sale sigue moviendose
+            mezcla += dt / 0.45f;    // duracion de la transicion
             if (mezcla >= 1.0f) { mezcla = 1.0f; previo = NULL; }
         }
     }
@@ -378,7 +476,7 @@ public:
         int n = modelo->nombres.size();
         for (int i = 0; i < n; i++) {
             Pose p = actual ? actual->muestrear(i, t) : modelo->reposo[i];
-            if (previo) p = Pose::mezclar(previo->muestrear(i, tPrevio), p, mezcla);
+            if (previo) p = Pose::mezclar(previo->muestrear(i, tPrevio), p, glm::smoothstep(0.0f, 1.0f, mezcla));
             // boca: la mandibula gira sobre el eje lateral de la cara y las comisuras se desplazan
             if (i == modelo->mandibula)
                 p.r = p.r * glm::angleAxis(glm::radians(habla.mandibula), modelo->ejeMandibula);
