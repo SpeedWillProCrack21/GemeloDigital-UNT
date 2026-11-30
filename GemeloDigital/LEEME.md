@@ -110,6 +110,20 @@ Simplificaciones: la BVH solo tiene la geometría fija (las personas no se refle
 salen del mapa de sombras); cada ambiente es una luz puntual, por eso puertas, columnas y vigas no tapan esa luz; el
 fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más opacos en ángulo rasante).
 
+## Exterior (Ciudad Universitaria)
+`F8` cambia entre el pabellón y el campus (`--campus` para empezar afuera). Lo dibuja `Campus.h` como una escena
+aparte, con la luz del sol; no entra en la navegación, las sombras ni el ray tracing.
+```
+blender --background --factory-startup --python herramientas/generar_campus.py
+```
+**Cómo se sacó el plano.** `referencias/campus/plano.py` tiene los contornos trazados sobre una vista aérea en
+perspectiva (`vista_1.jpg`). El script busca la focal y la inclinación de la cámara con las que cuatro rectángulos
+del suelo (canchas, piscina, coliseo) salen con esquinas de 90° (1250 px, 31°); con esa cámara cada punto se lleva
+al plano del suelo, o al plano del techo en los edificios, y se extruye. La escala (620 m de ancho) es estimada.
+
+Simplificaciones: la zona central estaba tapada por un cartel en la vista, así que su disposición es aproximada; las
+ventanas son rectángulos regulares; no hay interiores; las casas de alrededor son cajas al azar.
+
 ## Puertas y paredes
 Las puertas se modelan como en foto_04 (`hojas` y `marco_puerta` en `generar_pabellon.py`): bastidor, tablas
 verticales con la junta hundida, mirillas con moldura, bocallave, jalador y bisagras de bronce, jambas y sobreluz de

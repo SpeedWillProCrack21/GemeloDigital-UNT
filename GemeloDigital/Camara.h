@@ -77,6 +77,14 @@ public:
         velocidad = 5.0f;
     }
 
+    // inclinacion inicial, velocidad (m/s) y planos de recorte: para recorrer escenas grandes
+    void configurar(float inclinacion, float vel, float planoCerca, float planoLejos) {
+        pitch = inclinacion;
+        velocidad = vel;
+        cerca = planoCerca;
+        lejos = planoLejos;
+    }
+
     glm::mat4 getVista() { return armarVista(pos, pos + frente(), glm::vec3(0, 1, 0)); }
     glm::vec3 getPosicion() { return pos; }
 

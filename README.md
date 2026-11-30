@@ -15,6 +15,7 @@ y el enunciado en `docs/`.
 - Puertas de madera modeladas y texturas de paredes.
 - Simulación de incendio, sismo y evacuación en el tercer piso, rutas con A* y métricas.
 - Sombras, ray tracing propio y partículas.
+- Exterior de la Ciudad Universitaria (tecla `F8`), con la Facultad de Ciencias Físicas y Matemáticas.
 
 ## Lo que falta
 **Las tres escenas**
@@ -22,7 +23,8 @@ y el enunciado en `docs/`.
 2. Bajar las escaleras: está el modelo, pero los agentes terminan al llegar al inicio de la escalera.
    La navegación (`Navegacion.h`) es una grilla 2D de un solo piso. El recorrido de bajada está en las líneas
    `bajada x y z` de `recursos/pabellon/pabellon_datos.txt`, que el motor todavía no lee.
-3. Afuera de la facultad: falta modelar la fachada.
+3. Afuera de la facultad: el campus ya se puede recorrer con la cámara libre (`F8`). Falta que los agentes salgan
+   hasta ahí, corregir la zona central (es aproximada) y detallar la fachada con fotos.
 
 **Fotos que hay que tomar:** fachada (de frente y de costado), salida por dentro y por fuera, mayólicas y piso
 de la escalera, y los descansos del 2º y 1º piso. La puerta de salida está en una posición provisional

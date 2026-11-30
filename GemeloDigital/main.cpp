@@ -9,12 +9,16 @@
 #include "Gizmo.h"
 #include "InspectorVertices.h"
 #include "TrazadoRayos.h"
+#include "Campus.h"
 #include <direct.h>
 
 int ancho = 1280, alto = 720;
 const int NUM_AGENTES = 25;
 
 Escena escena;
+Campus campus;                     // exterior de la universidad (F8)
+int camCampus = -1;                // indice de su camara en la lista
+int camAntes = 0;                  // camara a la que se vuelve al salir del campus
 Simulacion sim(escena);
 vector<Avatar*> avatares;          // integrantes escaneados; el primero es el brigadista
 Sombras sombras;
@@ -40,6 +44,7 @@ float fpsActual = 0;
 GLuint fboReflejo = 0, texReflejo = 0, rboReflejo = 0;   // reflejos a media resolucion
 bool arrastrando = false;
 bool pedirCaptura = false;
+bool verCampusAlInicio = false;    // con --campus: empieza afuera, frente a la facultad
 int autoCaptura = -1;     // con --capturas: camara que toca guardar
 string escenarioAuto;     // --escenario incendio|sismo|evacuacion: experimento reproducible
 float duracionAuto = 0;   // --duracion s: exporta metricas y cierra
@@ -74,7 +79,7 @@ void ayuda() {
     cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
     cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
     cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras, K ray tracing" << endl;
-    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | F12 guardar captura en capturas/" << endl;
+    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
     cout << "----------------------------------------------------------------------" << endl;
 }
 
@@ -252,6 +257,13 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
             }
             break;
         case GLFW_KEY_F12: if (soloPress) pedirCaptura = true; break;
+        case GLFW_KEY_F8:
+            if (soloPress && camCampus >= 0) {
+                if (camActual == camCampus) camActual = camAntes;
+                else { camAntes = camActual; camActual = camCampus; }
+                cout << (camActual == camCampus ? "Exterior: Ciudad Universitaria (WASD, Q E, clic derecho para girar)" : "Pabellon") << endl;
+            }
+            break;
         case GLFW_KEY_F7:
             if (soloPress && sim.seleccionado && sim.seleccionado->anim) {
                 string frase = "Atencion, por favor. Mantengan la calma y bajen por la escalera.";
@@ -342,6 +354,7 @@ int main(int argc, char** argv) {
         if (a == "--capturas") autoCaptura = 0;
         else if (a == "--escenario" && i + 1 < argc) escenarioAuto = argv[++i];
         else if (a == "--duracion" && i + 1 < argc) duracionAuto = atof(argv[++i]);
+        else if (a == "--campus") verCampusAlInicio = true;
         else if (a == "--sin-trazado") modoTrazado = 0;
         else if (a == "--calidad") modoTrazado = 2;
         else if (a == "--ventana" && i + 1 < argc) sscanf(argv[++i], "%dx%d", &ancho, &alto);
@@ -405,6 +418,11 @@ int main(int argc, char** argv) {
     camaras.push_back(new CamaraCenital(cp));
     camaras.push_back(camSeg);
     camaras.push_back(camIns);
+    if (campus.cargar()) {
+        camCampus = camaras.size();
+        camaras.push_back(campus.crearCamara());
+        if (verCampusAlInicio) camActual = camCampus;
+    }
     sim.seleccionado = sim.agentes[0];
     camSeg->seguir(&sim.agentes[0]->pos, &sim.agentes[0]->rumbo);
     ayuda();
@@ -451,7 +469,7 @@ int main(int argc, char** argv) {
 
         // --capturas: deja correr 3 s la simulacion y guarda una imagen por camara
         if (autoCaptura >= 0 && ahora - inicioBucle > 3.0 + autoCaptura * 1.5) {
-            camActual = autoCaptura;
+            if (!verCampusAlInicio) camActual = autoCaptura;
             pedirCaptura = true;
         }
 
@@ -471,6 +489,22 @@ int main(int argc, char** argv) {
         tTitulo += dt;
         cuadros++;
         if (tTitulo > 0.5f) { actualizarTitulo(ventana, cuadros / tTitulo); tTitulo = 0; cuadros = 0; }
+
+        // el exterior es otra escena: se dibuja solo y se salta el resto del cuadro
+        if (camActual == camCampus) {
+            campus.dibujar(shEscena, camaras[camActual], (float)ancho / alto);
+            if (pedirCaptura) {
+                guardarCaptura();
+                pedirCaptura = false;
+                if (verCampusAlInicio && autoCaptura >= 0) {      // con --campus --capturas: una imagen y se cierra
+                    autoCaptura = -1;
+                    if (duracionAuto <= 0) glfwSetWindowShouldClose(ventana, true);
+                }
+            }
+            glfwSwapBuffers(ventana);
+            glfwPollEvents();
+            continue;
+        }
 
         // pasada 1: mapa de sombras desde la luz cenital
         if (verSombras) {
@@ -578,7 +612,7 @@ int main(int argc, char** argv) {
         if (pedirCaptura) {
             guardarCaptura();
             pedirCaptura = false;
-            if (autoCaptura >= 0 && ++autoCaptura >= (int)camaras.size() - 1) {
+            if (autoCaptura >= 0 && ++autoCaptura >= (camCampus >= 0 ? camCampus : (int)camaras.size()) - 1) {
                 autoCaptura = -1;
                 if (duracionAuto <= 0) glfwSetWindowShouldClose(ventana, true);
             }
@@ -590,6 +624,7 @@ int main(int argc, char** argv) {
     sim.liberar();
     for (Avatar* a : avatares) { a->modelo.liberar(); delete a; }
     escena.liberar();
+    campus.liberar();
     sombras.liberar();
     particulas.liberar();
     lineas.liberar();
