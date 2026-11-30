@@ -82,6 +82,8 @@ COLORES = {
     "Espejo": ((0.80, 0.83, 0.85, 1), 0.02),
     "Texto": ((0.05, 0.05, 0.05, 1), 1.0),
     "Letrero": ((0.05, 0.55, 0.22, 1), 0.5),
+    "Bronce": ((0.72, 0.56, 0.24, 1), 0.3),
+    "Guardapolvo": ((0.30, 0.30, 0.31, 1), 0.3),
 }
 
 
@@ -196,18 +198,18 @@ def restar(ob, cortador):
 
 # ---------------- muros con vanos ----------------
 def solido_muro(bm, x0, y0, x1, y1):
-    # un solo solido con dos franjas: zocalo (material 0) y pared (material 1)
+    # un solo solido con tres franjas: zocalo (material 0), pared (1) y guardapolvo (2)
     anillos = []
-    for z in (0.0, ZOC, H):
+    for z in (0.0, 0.1, ZOC, H):
         anillos.append([bm.verts.new((x0, y0, z)), bm.verts.new((x1, y0, z)),
                         bm.verts.new((x1, y1, z)), bm.verts.new((x0, y1, z))])
-    bm.faces.new(list(reversed(anillos[0]))).material_index = 0
-    bm.faces.new(anillos[2]).material_index = 1
-    for k in range(2):
+    bm.faces.new(list(reversed(anillos[0]))).material_index = 2
+    bm.faces.new(anillos[3]).material_index = 1
+    for k in range(3):
         a, b = anillos[k], anillos[k + 1]
         for i in range(4):
             j = (i + 1) % 4
-            bm.faces.new([a[i], a[j], b[j], b[i]]).material_index = k
+            bm.faces.new([a[i], a[j], b[j], b[i]]).material_index = (2, 0, 1)[k]
 
 
 def muro(nombre, x0, y0, x1, y1, vanos=()):
@@ -219,7 +221,7 @@ def muro(nombre, x0, y0, x1, y1, vanos=()):
         solido_muro(bm, min(x0, x1) - e, y0 - e, max(x0, x1) + e, y0 + e)
     else:
         solido_muro(bm, x0 - e, min(y0, y1) - e, x0 + e, max(y0, y1) + e)
-    ob = objeto(nombre, malla(nombre, bm, ["Zocalo", "Pared"]))
+    ob = objeto(nombre, malla(nombre, bm, ["Zocalo", "Pared", "Guardapolvo"]))
     if vanos:
         ini = min(x0, x1) if horizontal else min(y0, y1)
         bc = bmesh.new()
@@ -228,7 +230,7 @@ def muro(nombre, x0, y0, x1, y1, vanos=()):
                 caja(bc, ini + a, y0 - T, z0, ini + b, y0 + T, z1, 1)
             else:
                 caja(bc, x0 - T, ini + a, z0, x0 + T, ini + b, z1, 1)
-        restar(ob, objeto(nombre + "_vanos", malla(nombre + "_vanos", bc, ["Zocalo", "Pared"])))
+        restar(ob, objeto(nombre + "_vanos", malla(nombre + "_vanos", bc, ["Zocalo", "Pared", "Guardapolvo"])))
     return ob
 
 
@@ -238,7 +240,7 @@ def panel(nombre, horizontal, fijo, a, b, z0, z1, grosor, mat):
     return bloque(nombre, fijo - grosor / 2, a, z0, fijo + grosor / 2, b, z1, mat)
 
 
-def marco(nombre, horizontal, fijo, a, b, z0, z1, divisiones=1, travesano=None):
+def marco(nombre, horizontal, fijo, a, b, z0, z1, divisiones=1, travesano=None, mat="Marco"):
     # marco de aluminio: perimetro, parantes y travesano opcional
     bm = bmesh.new()
     g, p = 0.05, T * 0.6
@@ -255,7 +257,7 @@ def marco(nombre, horizontal, fijo, a, b, z0, z1, divisiones=1, travesano=None):
         tramo(u - g / 2, u + g / 2, z0, z1)
     if travesano:
         tramo(a, b, travesano - g / 2, travesano + g / 2)
-    objeto(nombre, malla(nombre, bm, ["Marco"]))
+    objeto(nombre, malla(nombre, bm, [mat]))
 
 
 def ventana(nombre, horizontal, fijo, a, b, z0, z1, divisiones=2, travesano=None):
@@ -264,35 +266,93 @@ def ventana(nombre, horizontal, fijo, a, b, z0, z1, divisiones=2, travesano=None
 
 
 def hojas(nombre, horizontal, fijo, c, ancho, alto, lado, n, mirilla=None):
-    """n hojas abiertas 90 grados hacia 'lado' (+1/-1 sobre la normal del muro); cada una gira en su
-    marco, como las puertas dobles de los salones (foto_04). mirilla = (desde la bisagra, ancho, z0, z1)"""
+    """n hojas abiertas 90 grados hacia 'lado' (+1/-1 sobre la normal del muro); cada una gira en su marco.
+    Construccion de foto_04: bastidor (largueros y travesanos), tablas verticales machihembradas con la junta
+    hundida, mirilla con moldura, chapa, jalador y bisagras de bronce. mirilla = (desde la bisagra, ancho, z0, z1)"""
     w = ancho / n
-    g = 0.045
+    g = 0.045                  # grosor del bastidor
+    larguero, arriba, abajo = 0.065, 0.085, 0.13
+    junta = 0.007
     d0 = fijo + lado * T / 2
     for k in range(n):
         bisagra = c - ancho / 2 if k == 0 else c + ancho / 2
         u0, u1 = (bisagra, bisagra + g) if k == 0 else (bisagra - g, bisagra)
+        um = (u0 + u1) / 2
         nom = "Puerta_%s_%d" % (nombre, k + 1)
-        # tramos de la hoja en (distancia al muro, altura); la mirilla queda como hueco con vidrio
-        tramos = [(0.0, w, 0.0, alto)]
-        if mirilla:
-            a, mw, z0, z1 = mirilla
-            tramos = [(0.0, a, 0.0, alto), (a + mw, w, 0.0, alto), (a, a + mw, 0.0, z0), (a, a + mw, z1, alto)]
         bm = bmesh.new()
-        for t0, t1, z0_, z1_ in tramos:
+
+        def pieza(t0, t1, z0_, z1_, grueso, mat=0):
+            """caja en coordenadas de la hoja: distancia desde la bisagra, altura y grosor"""
+            if t1 - t0 < 1e-3 or z1_ - z0_ < 1e-3:
+                return
             p0, p1 = d0 + lado * t0, d0 + lado * t1
             if horizontal:
-                caja(bm, u0, p0, z0_, u1, p1, z1_)
+                caja(bm, um - grueso / 2, p0, z0_, um + grueso / 2, p1, z1_, mat)
             else:
-                caja(bm, p0, u0, z0_, p1, u1, z1_)
-        objeto(nom, malla(nom, bm, ["Puerta"]))
+                caja(bm, p0, um - grueso / 2, z0_, p1, um + grueso / 2, z1_, mat)
+
+        def con_hueco(t0, t1, z0_, z1_, grueso):
+            """la pieza, recortada si la cruza la mirilla"""
+            if mirilla:
+                ma, mw, mz0, mz1 = mirilla
+                if t0 < ma + mw and t1 > ma and z0_ < mz1 and z1_ > mz0:
+                    pieza(t0, t1, z0_, mz0, grueso)
+                    pieza(t0, t1, mz1, z1_, grueso)
+                    pieza(t0, min(t1, ma), mz0, mz1, grueso)
+                    pieza(max(t0, ma + mw), t1, mz0, mz1, grueso)
+                    return
+            pieza(t0, t1, z0_, z1_, grueso)
+
+        pieza(0.0, larguero, 0.0, alto, g)
+        pieza(w - larguero, w, 0.0, alto, g)
+        pieza(larguero, w - larguero, 0.0, abajo, g)
+        pieza(larguero, w - larguero, alto - arriba, alto, g)
+        con_hueco(larguero, w - larguero, abajo, alto - arriba, g - 0.03)           # fondo de las juntas
+        util = w - 2 * larguero
+        tablas = max(2, int(round(util / 0.062)))
+        paso = util / tablas
+        for i in range(tablas):
+            t = larguero + i * paso
+            con_hueco(t + junta / 2, t + paso - junta / 2, abajo, alto - arriba, g - 0.012)
         if mirilla:
-            p0, p1 = d0 + lado * a, d0 + lado * (a + mw)
-            e = 0.015
+            ma, mw, mz0, mz1 = mirilla
+            m = 0.022
+            pieza(ma - m, ma, mz0 - m, mz1 + m, g + 0.012)
+            pieza(ma + mw, ma + mw + m, mz0 - m, mz1 + m, g + 0.012)
+            pieza(ma, ma + mw, mz0 - m, mz0, g + 0.012)
+            pieza(ma, ma + mw, mz1, mz1 + m, g + 0.012)
+        # bronce: bocallave y jalador junto al canto libre, tres bisagras
+        pieza(w - 0.05, w - 0.015, 1.04, 1.10, g + 0.016, 1)
+        pieza(w - 0.047, w - 0.022, 0.80, 0.92, g + 0.02, 1)
+        for zh in (0.22, alto / 2, alto - 0.28):
+            pieza(0.0, 0.014, zh, zh + 0.11, g + 0.012, 1)
+        objeto(nom, malla(nom, bm, ["Puerta", "Bronce"]))
+        if mirilla:
+            ma, mw, mz0, mz1 = mirilla
+            p0, p1 = d0 + lado * ma, d0 + lado * (ma + mw)
             if horizontal:
-                bloque("Vidrio_Mirilla_%s_%d" % (nombre, k + 1), u0 + e, p0, z0, u1 - e, p1, z1, "Vidrio")
+                bloque("Vidrio_Mirilla_%s_%d" % (nombre, k + 1), um - 0.004, p0, mz0, um + 0.004, p1, mz1, "Vidrio")
             else:
-                bloque("Vidrio_Mirilla_%s_%d" % (nombre, k + 1), p0, u0 + e, z0, p1, u1 - e, z1, "Vidrio")
+                bloque("Vidrio_Mirilla_%s_%d" % (nombre, k + 1), p0, um - 0.004, mz0, p1, um + 0.004, mz1, "Vidrio")
+
+
+def marco_puerta(nombre, horizontal, fijo, a, b, alto, tope):
+    """jambas y dintel de madera sobre las dos caras del muro, por fuera del vano (no angostan el paso);
+    con sobreluz, tambien el travesano sobre las hojas"""
+    bm = bmesh.new()
+    m, p = 0.07, T + 0.036
+
+    def tramo(u0, u1, v0, v1, fondo=p):
+        if horizontal:
+            caja(bm, u0, fijo - fondo / 2, v0, u1, fijo + fondo / 2, v1)
+        else:
+            caja(bm, fijo - fondo / 2, u0, v0, fijo + fondo / 2, u1, v1)
+    tramo(a - m, a, 0.0, tope + m)
+    tramo(b, b + m, 0.0, tope + m)
+    tramo(a, b, tope, tope + m)
+    if tope > alto + 0.1:
+        tramo(a, b, alto, alto + 0.06, T * 0.7)
+    objeto(nombre, malla(nombre, bm, ["Puerta"]))
 
 
 def vano_puerta(nombre, horizontal, fijo, ini, c, tipo, lado, ambiente, ancho=None, n_hojas=None):
@@ -306,7 +366,9 @@ def vano_puerta(nombre, horizontal, fijo, ini, c, tipo, lado, ambiente, ancho=No
     hojas(nombre, horizontal, fijo, ini + c, ancho, alto, lado, n_hojas or (PUERTA["hojas"] if grande else 1),
           PUERTA.get("mirilla") if grande else None)
     if grande:
-        ventana("Sobreluz_" + nombre, horizontal, fijo, a, b, alto, tope, 2)
+        panel("Vidrio_Sobreluz_" + nombre, horizontal, fijo, a, b, alto, tope, 0.012, "Vidrio")
+        marco("Sobreluz_Marco_" + nombre, horizontal, fijo, a, b, alto, tope, 2, mat="Puerta")
+    marco_puerta("Jambas_" + nombre, horizontal, fijo, a, b, alto, tope)
     px, py = (ini + c, fijo) if horizontal else (fijo, ini + c)
     mx, mz = motor(px, py)
     datos.append("puerta %s %.3f %.3f %.2f" % (ambiente, mx, mz, ancho))

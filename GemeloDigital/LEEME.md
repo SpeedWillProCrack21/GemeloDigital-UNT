@@ -110,6 +110,25 @@ Simplificaciones: la BVH solo tiene la geometría fija (las personas no se refle
 salen del mapa de sombras); cada ambiente es una luz puntual, por eso puertas, columnas y vigas no tapan esa luz; el
 fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más opacos en ángulo rasante).
 
+## Puertas y paredes
+Las puertas se modelan como en foto_04 (`hojas` y `marco_puerta` en `generar_pabellon.py`): bastidor, tablas
+verticales con la junta hundida, mirillas con moldura, bocallave, jalador y bisagras de bronce, jambas y sobreluz de
+madera. `herramientas/texturas_muros_puertas.py` genera las texturas: la veta y el color de la madera salen de la
+foto; la pintura de pared y zócalo y el guardapolvo de granito son ruido filtrado. El motor las asigna por nombre de
+material (`Escena.h`).
+
+## Mejoras de animación
+- **Ciclo de paso:** de "Start Walking" se busca el tramo cuya pose y movimiento final coinciden con el inicial; la
+  pequeña diferencia que queda se reparte en todo el ciclo.
+- **Caminar y correr:** se mezclan según la velocidad (de 1.6 a 3.8 m/s) con la fase del paso alineada, y la
+  cadencia sale de la zancada mezclada, así los pies no patinan ni la carrera se ve en cámara lenta.
+- **Postura:** solo se corrige la inclinación promedio de columna, cuello y cabeza; el movimiento queda completo.
+- **Giro:** se quita la rotación vertical de la cadera, porque el rumbo ya lo pone la simulación.
+- Con la variable de entorno `ANIM_VOLCADO` se guardan las articulaciones de cada cuadro en `anim_<nombre>.txt`.
+
+**Unión de las manos** (`herramientas/unir_manos.py`, se corre una sola vez sobre los FBX): suaviza la forma en el
+corte y funde con un degradado el color del brazo escaneado y el de la mano modelada (`<nombre>_manos.jpg`).
+
 ## Avatares de los integrantes
 **Versión en uso:** el escaneo original de cada integrante con su textura, solo limpio y con esqueleto. La retopología,
 las manos modeladas, la cara desde fotos y los lentes que se describen más abajo se probaron y se descartaron; quedan

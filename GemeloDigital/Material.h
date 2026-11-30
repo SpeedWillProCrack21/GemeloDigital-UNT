@@ -15,6 +15,7 @@ public:
     float triplanar;     // metros que cubre la textura; 0 = usa las UV de la malla
     float opacidad;      // 1 opaco; menos de 1 va en la pasada transparente (vidrios)
     float reflejo;       // F0 de Fresnel: cuanto refleja mirando de frente (0 = no se traza reflejo)
+    glm::vec3 colorMedio;   // color aproximado de la textura, para los reflejos (negativo: no se sabe)
 
     Material(string nombre = "", glm::vec3 color = glm::vec3(0.8f)) {
         this->nombre = nombre;
@@ -26,6 +27,7 @@ public:
         triplanar = 0.0f;
         opacidad = 1.0f;
         reflejo = 0.0f;
+        colorMedio = glm::vec3(-1.0f);
     }
 
     bool transparente() { return opacidad < 0.999f; }

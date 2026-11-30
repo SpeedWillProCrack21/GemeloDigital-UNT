@@ -217,6 +217,7 @@ public:
             glm::mat4 M = o->getModelo();
             // con textura el color del material es blanco: para el rebote se usa un gris medio
             glm::vec3 col = o->material->texColor ? o->material->color * 0.6f : o->material->color;
+            if (o->material->colorMedio.r >= 0) col = o->material->colorMedio;
             // Cada ambiente se ilumina con una sola luz puntual: la sombra dura de una puerta, un marco o una
             // columna no existe con los fluorescentes repartidos del techo real (esas las da el mapa de sombras
             // de la luz cenital, suavizado con PCF). Los rayos de sombra solo chocan con lo que separa ambientes.

@@ -175,6 +175,28 @@ public:
             if (o->material->nombre == "Espejo") o->material->reflejo = 0.9f;
         }
 
+        // paredes y puertas: pintura y madera (herramientas/texturas_muros_puertas.py)
+        struct Acabado { const char *material, *textura; float metros, brillo, especular; };
+        const Acabado acabados[] = {
+            { "Pared", "pared", 2.0f, 16.0f, 0.06f },
+            { "Zocalo", "zocalo", 2.0f, 24.0f, 0.12f },
+            { "Guardapolvo", "granito", 0.8f, 48.0f, 0.3f },
+            { "Puerta", "madera_puerta", 0.9f, 48.0f, 0.35f },
+            { "Panel", "madera_cabina", 0.9f, 24.0f, 0.15f },
+        };
+        for (const Acabado& a : acabados) {
+            Material* m = crearMaterial(a.textura, a.metros);
+            m->brillo = a.brillo;
+            m->especular = a.especular;
+            Material* original = edificio.buscarMaterial(a.material);
+            if (original) {
+                m->nombre = a.material;                          // el trazado de rayos reconoce los muros por nombre
+                m->colorMedio = original->color;                 // lo que se ve en los reflejos trazados
+            }
+            for (Objeto* o : objetos)
+                if (o->material->nombre == a.material) o->material = m;
+        }
+
         matBarrera = new Material("barrera", glm::vec3(0.8f, 0.2f, 0.15f));
         propios.push_back(matBarrera);
 

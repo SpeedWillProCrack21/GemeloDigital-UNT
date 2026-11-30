@@ -11,7 +11,8 @@ y el enunciado en `docs/`.
 ## Lo que ya está
 - Tercer piso completo: aulas, laboratorios, secretaría, oficinas y cabinas.
 - Escalera del 3º al 1º piso, con la salida de la facultad y una vereda.
-- Los 4 avatares (escaneo original) con esqueleto y animaciones.
+- Los 4 avatares (escaneo original) con esqueleto y animaciones; la unión de las manos está difuminada.
+- Puertas de madera modeladas y texturas de paredes.
 - Simulación de incendio, sismo y evacuación en el tercer piso, rutas con A* y métricas.
 - Sombras, ray tracing propio y partículas.
 
