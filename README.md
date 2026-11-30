@@ -1,0 +1,40 @@
+# Gemelo Digital del Pabellón
+
+## Cómo abrirlo
+1. Clonar el repositorio.
+2. Abrir `GemeloDigital/GemeloDigital.dev` en Red Panda C++ (MinGW 64 bits), compilar y ejecutar.
+3. La primera compilación demora por `ufbx.c`. La tecla `H` muestra los controles.
+
+La documentación técnica (librerías, ray tracing, avatares, métricas) está en `GemeloDigital/LEEME.md`
+y el enunciado en `docs/`.
+
+## Lo que ya está
+- Tercer piso completo: aulas, laboratorios, secretaría, oficinas y cabinas.
+- Escalera del 3º al 1º piso, con la salida de la facultad y una vereda.
+- Los 4 avatares (escaneo original) con esqueleto y animaciones.
+- Simulación de incendio, sismo y evacuación en el tercer piso, rutas con A* y métricas.
+- Sombras, ray tracing propio y partículas.
+
+## Lo que falta
+**Las tres escenas**
+1. Evacuación en el tercer piso: funciona.
+2. Bajar las escaleras: está el modelo, pero los agentes terminan al llegar al inicio de la escalera.
+   La navegación (`Navegacion.h`) es una grilla 2D de un solo piso. El recorrido de bajada está en las líneas
+   `bajada x y z` de `recursos/pabellon/pabellon_datos.txt`, que el motor todavía no lee.
+3. Afuera de la facultad: falta modelar la fachada.
+
+**Fotos que hay que tomar:** fachada (de frente y de costado), salida por dentro y por fuera, mayólicas y piso
+de la escalera, y los descansos del 2º y 1º piso. La puerta de salida está en una posición provisional
+(`salida_calle` en `referencias/medidas.json`).
+
+**Algoritmos:** revisar en el enunciado cuáles pide (Dijkstra, A*) y completar lo que falte. A* ya está en
+`Navegacion.h`.
+
+## Cuidado con
+- El shader admite 32 luces y ya se usan las 32. Para iluminar la parte de afuera hay que juntar luces o subir
+  el límite en el shader y en `Escena.h`.
+- La escalera nueva se revisó en Blender; falta recorrerla con la cámara dentro del motor.
+- El pabellón se edita en `referencias/medidas.json` y `herramientas/generar_pabellon.py`, y se regenera con
+  Blender 5.3 (el comando está en `GemeloDigital/LEEME.md`). No hace falta Blender para compilar ni ejecutar.
+- No cambiar el diseño de los avatares. Los scripts de caras, lentes y estilo retro que quedan en
+  `herramientas/` son pruebas descartadas.
