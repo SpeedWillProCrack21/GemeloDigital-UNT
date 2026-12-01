@@ -372,6 +372,27 @@ private:
                 met.evento(tEscenario, a->nombre + " va a auxiliar a " + a->asistido->nombre);
             }
         }
+        // ordenes del usuario: quedarse quieto o acompanar a alguien
+        if (a->detenido) {
+            a->mover(dt, a->pos, factor, agentes, nav);
+            return;
+        }
+        if (a->sigue) {
+            Agente* s = a->sigue;
+            if (s->fueraDelPiso()) {                    // ya salio: ahora evacua quien acompanaba
+                a->sigue = NULL;
+                a->ruta.clear();
+                a->cambiarEstado(escenario ? EVACUAR : EXPLORAR);
+            } else {
+                if (a->versionRuta != nav.version || a->tEstado > 1.0f) {
+                    a->ponerRuta(nav.buscar(a->pos, s->pos), nav.version);
+                    a->tEstado = 0;
+                }
+                bool cerca = a->llego() || glm::length(a->pos - s->pos) < 1.2f;
+                a->mover(dt, cerca ? a->pos : a->siguientePunto(), factor, agentes, nav);
+                return;
+            }
+        }
         if (a->herido) {
             bool atendido = a->lider != NULL;
             for (Agente* o : agentes) if (o->asistido == a && o->tAyuda > 1.2f) atendido = true;
@@ -719,6 +740,8 @@ public:
             }
             if (a->fueraDelPiso() || a->herido) continue;
             a->manual = false;
+            a->detenido = false;
+            a->sigue = NULL;
             a->ruta.clear();
             a->cambiarEstado(ADVERTIR);
         }
@@ -768,7 +791,28 @@ public:
         }
     }
 
+    void detener(Agente* a) {
+        a->enSilla = false;
+        a->manual = false;
+        a->sigue = NULL;
+        a->asistido = NULL;
+        a->ruta.clear();
+        a->vel = glm::vec3(0);
+        a->detenido = true;
+        a->cambiarEstado(EXPLORAR);
+    }
+
+    void seguir(Agente* a, Agente* objetivo) {
+        detener(a);
+        a->detenido = false;
+        a->sigue = objetivo;
+        a->tEstado = 2.0f;             // calcula la ruta de inmediato
+        met.evento(tSim, a->nombre + " acompana a " + objetivo->nombre);
+    }
+
     void moverAgente(Agente* a, glm::vec3 destino) {
+        a->detenido = false;
+        a->sigue = NULL;
         a->manual = true;
         a->enSilla = false;
         a->destinoManual = destino;

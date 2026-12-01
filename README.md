@@ -18,6 +18,17 @@ y el enunciado en `docs/`.
 - Sombras, ray tracing propio y partículas.
 - Exterior de la Ciudad Universitaria (tecla `F8`), con la Facultad de Ciencias Físicas y Matemáticas.
 
+## Órdenes escritas (fase de IA, parte local)
+`ENTER` abre la caja de órdenes; `ENTER` envía. Funciona sin Internet (`Ordenes.h`): 10 intenciones obligatorias
+(moverse, detenerse, seguir, inspeccionar, localizar, evacuar, bloquear ruta, luces, estado y comparar rutas), más
+simular y repetir. Cada orden se valida (rechaza las ambiguas, bloquear la única salida y lo que no entiende), la
+ejecuta el motor y el avatar responde con datos calculados, moviendo la boca. Todo queda en `registro_voz.csv`.
+Responde el agente seleccionado con clic o, si no hay ninguno, el brigadista.
+Para probar: `--orden "Dame el estado"` (se puede repetir).
+
+**Falta:** micrófono y voz a texto, modelo de lenguaje, voz hablada (TTS) con labios sincronizados al audio y las
+pruebas con tres hablantes.
+
 ## Lo que falta
 **Las tres escenas**
 1. Evacuación en el tercer piso: funciona.

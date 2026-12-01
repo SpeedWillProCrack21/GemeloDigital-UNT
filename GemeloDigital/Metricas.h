@@ -20,6 +20,7 @@ public:
     int replanificaciones;
     float fpsSuma, fpsMin;  // rendimiento: cuadros por segundo medidos cada medio segundo
     int fpsMuestras;
+    int ordenesDadas = 0;   // para las pruebas con --orden
 
     void cuadro(float fps) {
         fpsSuma += fps;

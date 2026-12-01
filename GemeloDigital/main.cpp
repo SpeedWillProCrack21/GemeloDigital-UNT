@@ -11,6 +11,7 @@
 #include "TrazadoRayos.h"
 #include "Campus.h"
 #include "Cielo.h"
+#include "Ordenes.h"
 #include <direct.h>
 
 int ancho = 1280, alto = 720;
@@ -44,6 +45,10 @@ Selector selector;
 Gizmo gizmo;
 Objeto* objSel = NULL;
 glm::vec3 ultimoPunto(0, 0, -20);
+Ordenes ordenes(sim, escena);      // interprete de ordenes escritas (despues, tambien de voz)
+bool escribiendo = false;          // ENTER abre la caja de ordenes en el titulo de la ventana
+string textoOrden, ultimaRespuesta;
+vector<string> ordenesAuto;        // --orden "texto": se atienden una cada 2 s (pruebas reproducibles)
 glm::vec3 golpeRayo;
 
 bool verGrilla = false, verRutas = true, verNormales = false, verFrustum = false, verEstados = true, verSombras = true;
@@ -87,7 +92,7 @@ void ayuda() {
     cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
     cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
     cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras, K ray tracing" << endl;
-    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | 6 ver la bajada | 7 patio | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
+    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | 6 ver la bajada | 7 patio | ENTER escribir una orden | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
     cout << "----------------------------------------------------------------------" << endl;
 }
 
@@ -197,9 +202,49 @@ void aplicarGizmo(float signo) {
     rehacerTrazado();                               // y los rayos tienen que verlo donde quedo
 }
 
+// acciones de las ordenes que tambien tocan el dibujo
+void bloquearPorOrden(glm::vec3 p) {
+    escena.agregarBarrera(p);
+    sim.reconstruirMapa();          // basta con las rutas: rehacer el ray tracing congelaria el programa
+}
+
+void simularPorOrden(int cual, glm::vec3 p) {
+    particulas.limpiar();
+    if (cual == 0) sim.iniciarEscenario(sim.crearIncendio(p));
+    else if (cual == 1) sim.iniciarEscenario(sim.crearSismo(7));
+    else sim.iniciarEscenario(sim.crearEvacuacion());
+}
+
+// cada letra escrita en la caja de ordenes (llega como codigo Unicode y se guarda en UTF-8)
+void alEscribir(GLFWwindow* w, unsigned int c) {
+    if (!escribiendo) return;
+    if (c < 128) textoOrden += (char)c;
+    else if (c < 2048) { textoOrden += (char)(0xC0 | (c >> 6)); textoOrden += (char)(0x80 | (c & 0x3F)); }
+    glfwSetWindowTitle(w, ("ORDEN > " + textoOrden + "_   (ENTER envia, ESC cancela)").c_str());
+}
+
 void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
     if (accion != GLFW_PRESS && accion != GLFW_REPEAT) return;
     bool soloPress = accion == GLFW_PRESS;
+
+    if (escribiendo) {          // mientras se escribe, las teclas no son atajos
+        if (tecla == GLFW_KEY_ESCAPE) escribiendo = false;
+        else if (tecla == GLFW_KEY_BACKSPACE && !textoOrden.empty()) {
+            while (textoOrden.size() > 1 && (textoOrden.back() & 0xC0) == 0x80) textoOrden.pop_back();
+            textoOrden.pop_back();
+            glfwSetWindowTitle(w, ("ORDEN > " + textoOrden + "_").c_str());
+        } else if (tecla == GLFW_KEY_ENTER || tecla == GLFW_KEY_KP_ENTER) {
+            escribiendo = false;
+            if (!textoOrden.empty()) ultimaRespuesta = ordenes.atender(textoOrden);
+        }
+        return;
+    }
+    if (soloPress && (tecla == GLFW_KEY_ENTER || tecla == GLFW_KEY_KP_ENTER)) {
+        escribiendo = true;
+        textoOrden.clear();
+        glfwSetWindowTitle(w, "ORDEN > _   (escribe y pulsa ENTER)");
+        return;
+    }
 
     switch (tecla) {
         case GLFW_KEY_ESCAPE: glfwSetWindowShouldClose(w, true); break;
@@ -366,6 +411,7 @@ int main(int argc, char** argv) {
         else if (a == "--duracion" && i + 1 < argc) duracionAuto = atof(argv[++i]);
         else if (a == "--campus") verCampusAlInicio = true;
         else if (a == "--foto-bajada" && i + 1 < argc) fotosBajada.push_back(atof(argv[++i]));
+        else if (a == "--orden" && i + 1 < argc) ordenesAuto.push_back(argv[++i]);
         else if (a == "--foto-patio" && i + 1 < argc) fotosPatio.push_back(atof(argv[++i]));
         else if (a == "--sin-trazado") modoTrazado = 0;
         else if (a == "--calidad") modoTrazado = 2;
@@ -397,6 +443,10 @@ int main(int argc, char** argv) {
 
     glfwSetFramebufferSizeCallback(ventana, alCambiarTamanio);
     glfwSetKeyCallback(ventana, alPresionarTecla);
+    glfwSetCharCallback(ventana, alEscribir);
+    ordenes.alBloquear = bloquearPorOrden;
+    ordenes.alSimular = simularPorOrden;
+    ordenes.puntoElegido = &ultimoPunto;
     glfwSetMouseButtonCallback(ventana, alPresionarBoton);
     glfwSetCursorPosCallback(ventana, alMoverRaton);
     glfwSetScrollCallback(ventana, alGirarRueda);
@@ -511,7 +561,13 @@ int main(int argc, char** argv) {
             pedirCaptura = true;
         }
 
-        for (Camara* c : camaras) if (c == camaras[camActual] || c == camSeg) c->teclado(ventana, dt);
+        if (!ordenesAuto.empty() && ahora - inicioBucle > 2.0 && sim.tSim > 2.0f * (1 + sim.met.ordenesDadas)) {
+            sim.met.ordenesDadas++;
+            ultimaRespuesta = ordenes.atender(ordenesAuto.front());
+            ordenesAuto.erase(ordenesAuto.begin());
+        }
+
+        if (!escribiendo) for (Camara* c : camaras) if (c == camaras[camActual] || c == camSeg) c->teclado(ventana, dt);
 
         // la simulacion avanza en pasos fijos, el render a lo que de la PC
         acumulado += dt;
@@ -526,7 +582,7 @@ int main(int argc, char** argv) {
 
         tTitulo += dt;
         cuadros++;
-        if (tTitulo > 0.5f) { actualizarTitulo(ventana, cuadros / tTitulo); sim.met.cuadro(cuadros / tTitulo); tTitulo = 0; cuadros = 0; }
+        if (tTitulo > 0.5f) { if (!escribiendo) actualizarTitulo(ventana, cuadros / tTitulo); sim.met.cuadro(cuadros / tTitulo); tTitulo = 0; cuadros = 0; }
 
         // el exterior es otra escena: se dibuja solo y se salta el resto del cuadro
         if (camActual == camCampus) {

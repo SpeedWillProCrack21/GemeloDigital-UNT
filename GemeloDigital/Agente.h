@@ -41,6 +41,8 @@ public:
     float tBloqueado;           // tiempo detenido en la fila
     float tTropiezo, caida;     // cuanto camina antes de tropezar; avance de la caida (0 a 1)
     float tAyuda;               // segundos agachado levantando a un caido
+    bool detenido;              // orden del usuario: quieto hasta nueva orden
+    Agente* sigue;              // orden del usuario: acompanar a esta persona
     glm::vec3 marca;            // para detectar atascos: donde estaba hace un rato
     float tMarca, paso;         // reloj de la marca y segundos que le queda el paso cedido
     bool enSilla;               // en clase, hasta que empieza la emergencia
@@ -76,6 +78,8 @@ public:
         tBloqueado = 0;
         enSilla = false;
         tTropiezo = caida = tAyuda = tMarca = paso = 0;
+        detenido = false;
+        sigue = NULL;
         marca = p;
         distancia = 0;
         colisiones = 0;
