@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <sstream>
 
 // Cliente de la API de Google Gemini (modelo de lenguaje que tambien escucha audio). Se le manda el WAV de la
@@ -121,16 +122,23 @@ public:
         string entrada = "header = \"x-goog-api-key: " + clave + "\"\n"
                          "header = \"Content-Type: application/json\"\n";
         string salida;
-        bool ok = proceso.correr("curl.exe -s -S --max-time 30 -K - --data-binary @voz/peticion.json "
-                                 "https://generativelanguage.googleapis.com/v1beta/models/" + modelo + ":generateContent",
-                                 entrada, salida);
-        remove("voz/peticion.json");                        // el audio no se conserva
-        string texto, detalle;
-        if (!ok) { r.error = "sin conexion con Gemini: " + salida.substr(0, 160); return r; }
-        if (!campo(salida, "text", texto)) {
-            r.error = "Gemini respondio con error: " + (campo(salida, "message", detalle) ? detalle : salida.substr(0, 160));
-            return r;
+        // si un modelo esta saturado o sin cupo, se prueba con otro: el configurado, uno ligero, otro mas y se repite
+        const string modelos[] = { modelo, "gemini-flash-lite-latest", "gemini-2.5-flash", modelo };
+        string texto, fallo;
+        for (int k = 0; k < 4 && texto.empty(); k++) {
+            string salida, detalle;
+            bool ok = proceso.correr("curl.exe -s -S --max-time 30 -K - --data-binary @voz/peticion.json "
+                                     "https://generativelanguage.googleapis.com/v1beta/models/" + modelos[k] + ":generateContent",
+                                     entrada, salida);
+            if (!ok) { fallo = "sin conexion con Gemini: " + salida.substr(0, 160); break; }     // sin red o cancelado
+            if (campo(salida, "text", texto)) break;
+            fallo = "Gemini respondio con error: " + (campo(salida, "message", detalle) ? detalle : salida.substr(0, 160));
+            if (salida.find("API key") != string::npos || salida.find("API_KEY") != string::npos) break;   // la clave esta mal
+            cout << "[voz] " << modelos[k] << " no respondio, pruebo con otro modelo..." << endl;
+            Sleep(800);
         }
+        remove("voz/peticion.json");                        // el audio no se conserva
+        if (texto.empty()) { r.error = fallo; return r; }
         string conf;
         if (!campo(texto, "transcripcion", r.transcripcion) || !campo(texto, "orden", r.orden)) {
             r.error = "la respuesta de Gemini no cumple el formato esperado";
