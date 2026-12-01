@@ -59,3 +59,10 @@ referencias/facultad/*
 !referencias/facultad/fac_25.jpg
 
 !referencias/facultad/fac_27.jpg
+
+# archivos temporales y registros de voz (datos personales)
+GemeloDigital/voz/*.wav
+GemeloDigital/voz/*.txt
+GemeloDigital/voz/*.json
+GemeloDigital/registro_stt.csv
+GemeloDigital/config.txt

@@ -21,6 +21,7 @@ public:
     float fpsSuma, fpsMin;  // rendimiento: cuadros por segundo medidos cada medio segundo
     int fpsMuestras;
     int ordenesDadas = 0;   // para las pruebas con --orden
+    bool vozProbada = false;
 
     void cuadro(float fps) {
         fpsSuma += fps;

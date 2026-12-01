@@ -90,6 +90,19 @@ public:
 
     void callar() { t = total = 0; }
 
+    // sincronizacion con el audio: cada visema con el segundo en que suena, tal como lo informa la voz
+    void decirConTiempos(const vector<pair<float, int>>& visemas, float duracion) {
+        pasos.clear();
+        for (const pair<float, int>& v : visemas) {
+            Paso p = { v.first, v.second };
+            pasos.push_back(p);
+        }
+        total = duracion;
+        t = 0;
+    }
+
+    float duracionEstimada() const { return total; }
+
     void avanzar(float dt) {
         int v = 0;
         if (hablando()) {

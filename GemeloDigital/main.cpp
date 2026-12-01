@@ -12,6 +12,7 @@
 #include "Campus.h"
 #include "Cielo.h"
 #include "Ordenes.h"
+#include "Voz.h"
 #include <direct.h>
 
 int ancho = 1280, alto = 720;
@@ -46,6 +47,12 @@ Gizmo gizmo;
 Objeto* objSel = NULL;
 glm::vec3 ultimoPunto(0, 0, -20);
 Ordenes ordenes(sim, escena);      // interprete de ordenes escritas (despues, tambien de voz)
+Voz voz;                           // microfono, Gemini y voz de respuesta
+int hablante = 0;                  // agente que responde
+bool conLabios = true;             // F11: labios sincronizados con el audio o solo estimados por el texto
+bool conVoz = true;
+string audioPrueba;                // --voz-wav archivo: usa un audio en vez del microfono
+string avisoVoz;                   // lo que se muestra en el titulo
 bool escribiendo = false;          // ENTER abre la caja de ordenes en el titulo de la ventana
 string textoOrden, ultimaRespuesta;
 vector<string> ordenesAuto;        // --orden "texto": se atienden una cada 2 s (pruebas reproducibles)
@@ -92,7 +99,7 @@ void ayuda() {
     cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
     cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
     cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras, K ray tracing" << endl;
-    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | 6 ver la bajada | 7 patio | ENTER escribir una orden | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
+    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | 6 ver la bajada | 7 patio | ENTER escribir una orden | F9 hablar, F10 cancelar, F11 labios | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
     cout << "----------------------------------------------------------------------" << endl;
 }
 
@@ -202,6 +209,75 @@ void aplicarGizmo(float signo) {
     rehacerTrazado();                               // y los rayos tienen que verlo donde quedo
 }
 
+// la orden (escrita o hablada) se valida y ejecuta, y el avatar responde en voz alta
+void atenderOrden(const string& texto) {
+    hablante = sim.seleccionado ? sim.seleccionado->id : 0;
+    ultimaRespuesta = ordenes.atender(texto);
+    if (!conVoz) return;
+    if (sim.agentes[hablante]->anim) sim.agentes[hablante]->anim->habla.callar();      // los labios arrancan con el audio
+    voz.decir(ultimaRespuesta);
+}
+
+// lo que se le cuenta a Gemini de la escena para que entienda los lugares
+string resumenEscena() {
+    string r = "ambientes: ";
+    for (Zona& z : escena.zonas) r += z.nombre + ", ";
+    r += "ademas pasillo, fondo y escalera (la unica salida). Personas: " + to_string(sim.agentes.size())
+         + ". Emergencia activa: " + (sim.escenario ? sim.escenario->nombre : string("ninguna")) + ".";
+    return r;
+}
+
+void empezarAEscuchar() {
+    voz.escuchar(resumenEscena(), audioPrueba);          // si estaba hablando, se interrumpe
+    avisoVoz = "ESCUCHANDO... habla ahora (F10 cancela)";
+    cout << "\n[voz] " << avisoVoz << endl;
+}
+
+// se llama en cada cuadro: recoge lo que termino el hilo de voz
+void atenderVoz() {
+    Voz::Resultado r;
+    if (!voz.actualizar(r)) return;
+    if (r.de == Voz::SINTETIZANDO) {
+        if (!r.error.empty()) { cout << "[voz] " << r.error << endl; return; }
+        voz.reproducir();
+        if (hablante >= (int)sim.agentes.size() || !sim.agentes[hablante]->anim) return;
+        Habla& boca = sim.agentes[hablante]->anim->habla;
+        boca.decir(ultimaRespuesta);                      // estimacion por letras, sin audio
+        float estimada = boca.duracionEstimada();
+        if (conLabios) boca.decirConTiempos(r.visemas, r.duracion);
+        cout << "[labios] " << (conLabios ? "sincronizados con el audio" : "estimados por el texto") << ": audio " << r.duracion
+             << " s, estimacion por texto " << estimada << " s, desfase sin sincronizar " << estimada - r.duracion << " s, "
+             << r.visemas.size() << " visemas" << endl;
+        return;
+    }
+    bool nuevo = !ifstream("registro_stt.csv").good();
+    ofstream reg("registro_stt.csv", ios::app);
+    if (nuevo) reg << "t_s,transcripcion,orden,confianza,ms_turno,ms_ia,ms_fin_habla_a_accion,resultado\n";
+    string resultado = "ejecutada";
+    double msAccion = 0;
+    if (!r.error.empty()) {
+        resultado = r.error;
+        avisoVoz = "Voz: " + r.error + ". Puedes escribir la orden con ENTER.";
+        cout << "[voz] " << avisoVoz << endl;
+    } else {
+        cout << "\n[voz] Escuche: \"" << r.oido.transcripcion << "\"  ->  orden: \"" << r.oido.orden << "\"  (confianza "
+             << r.oido.confianza << ", IA " << (int)r.msIA << " ms)" << endl;
+        avisoVoz = "Escuche: " + r.oido.transcripcion;
+        if (r.oido.orden.empty() || r.oido.confianza < 0.55f) {
+            resultado = "rechazada";
+            hablante = sim.seleccionado ? sim.seleccionado->id : 0;
+            ultimaRespuesta = "No entendi una orden segura. Por favor, repitela.";
+            cout << "[voz] orden rechazada: " << ultimaRespuesta << endl;
+            if (conVoz) voz.decir(ultimaRespuesta);
+        } else {
+            msAccion = chrono::duration<double, milli>(chrono::steady_clock::now() - r.finHabla).count();
+            atenderOrden(r.oido.orden);
+        }
+    }
+    reg << sim.tSim << ",\"" << r.oido.transcripcion << "\",\"" << r.oido.orden << "\"," << r.oido.confianza << "," << r.msTurno
+        << "," << r.msIA << "," << msAccion << ",\"" << resultado << "\"\n";
+}
+
 // acciones de las ordenes que tambien tocan el dibujo
 void bloquearPorOrden(glm::vec3 p) {
     escena.agregarBarrera(p);
@@ -235,7 +311,7 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
             glfwSetWindowTitle(w, ("ORDEN > " + textoOrden + "_").c_str());
         } else if (tecla == GLFW_KEY_ENTER || tecla == GLFW_KEY_KP_ENTER) {
             escribiendo = false;
-            if (!textoOrden.empty()) ultimaRespuesta = ordenes.atender(textoOrden);
+            if (!textoOrden.empty()) atenderOrden(textoOrden);
         }
         return;
     }
@@ -317,6 +393,21 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
                 if (camActual == camCampus) camActual = camAntes;
                 else { camAntes = camActual; camActual = camCampus; }
                 cout << (camActual == camCampus ? "Exterior: Ciudad Universitaria (WASD, Q E, clic derecho para girar)" : "Pabellon") << endl;
+            }
+            break;
+        case GLFW_KEY_F9: if (soloPress) empezarAEscuchar(); break;
+        case GLFW_KEY_F10:
+            if (soloPress) {
+                voz.cancelar();
+                for (Agente* a : sim.agentes) if (a->anim) a->anim->habla.callar();
+                avisoVoz = "";
+                cout << "[voz] cancelado" << endl;
+            }
+            break;
+        case GLFW_KEY_F11:
+            if (soloPress) {
+                conLabios = !conLabios;
+                cout << "Labios " << (conLabios ? "sincronizados con el audio" : "sin sincronizar (estimados por el texto)") << endl;
             }
             break;
         case GLFW_KEY_F7:
@@ -411,6 +502,8 @@ int main(int argc, char** argv) {
         else if (a == "--duracion" && i + 1 < argc) duracionAuto = atof(argv[++i]);
         else if (a == "--campus") verCampusAlInicio = true;
         else if (a == "--foto-bajada" && i + 1 < argc) fotosBajada.push_back(atof(argv[++i]));
+        else if (a == "--voz-wav" && i + 1 < argc) audioPrueba = argv[++i];
+        else if (a == "--sin-voz") conVoz = false;
         else if (a == "--orden" && i + 1 < argc) ordenesAuto.push_back(argv[++i]);
         else if (a == "--foto-patio" && i + 1 < argc) fotosPatio.push_back(atof(argv[++i]));
         else if (a == "--sin-trazado") modoTrazado = 0;
@@ -563,9 +656,12 @@ int main(int argc, char** argv) {
 
         if (!ordenesAuto.empty() && ahora - inicioBucle > 2.0 && sim.tSim > 2.0f * (1 + sim.met.ordenesDadas)) {
             sim.met.ordenesDadas++;
-            ultimaRespuesta = ordenes.atender(ordenesAuto.front());
+            atenderOrden(ordenesAuto.front());
             ordenesAuto.erase(ordenesAuto.begin());
         }
+
+        atenderVoz();
+        if (!audioPrueba.empty() && ahora - inicioBucle > 2.0 && !sim.met.vozProbada) { sim.met.vozProbada = true; empezarAEscuchar(); }
 
         if (!escribiendo) for (Camara* c : camaras) if (c == camaras[camActual] || c == camSeg) c->teclado(ventana, dt);
 
@@ -582,7 +678,11 @@ int main(int argc, char** argv) {
 
         tTitulo += dt;
         cuadros++;
-        if (tTitulo > 0.5f) { if (!escribiendo) actualizarTitulo(ventana, cuadros / tTitulo); sim.met.cuadro(cuadros / tTitulo); tTitulo = 0; cuadros = 0; }
+        if (tTitulo > 0.5f) { if (!escribiendo) {
+            actualizarTitulo(ventana, cuadros / tTitulo);
+            if (voz.ocupado() == Voz::ESCUCHANDO)
+                glfwSetWindowTitle(ventana, voz.oyendoVoz() ? "TE ESCUCHO... (calla un segundo para terminar)" : avisoVoz.c_str());
+        } sim.met.cuadro(cuadros / tTitulo); tTitulo = 0; cuadros = 0; }
 
         // el exterior es otra escena: se dibuja solo y se salta el resto del cuadro
         if (camActual == camCampus) {

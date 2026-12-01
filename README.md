@@ -26,8 +26,24 @@ ejecuta el motor y el avatar responde con datos calculados, moviendo la boca. To
 Responde el agente seleccionado con clic o, si no hay ninguno, el brigadista.
 Para probar: `--orden "Dame el estado"` (se puede repetir).
 
-**Falta:** micrófono y voz a texto, modelo de lenguaje, voz hablada (TTS) con labios sincronizados al audio y las
-pruebas con tres hablantes.
+### Voz con Google Gemini
+1. Crear una clave en https://aistudio.google.com/apikey.
+2. Copiar `GemeloDigital/config.ejemplo.txt` como `GemeloDigital/config.txt` y pegar la clave. Ese archivo no se sube.
+3. Compilar. **F9** escuchar (habla y calla un segundo), **F10** cancelar, **F11** labios con o sin sincronización.
+
+| Paso | Quién | Archivo |
+|---|---|---|
+| Grabar y detectar inicio y fin | API waveIn de Windows, en C++ | `Microfono.h` |
+| Voz a texto e interpretación | API de Google Gemini | `Gemini.h` |
+| Validar, ejecutar y armar la respuesta | motor propio | `Ordenes.h` |
+| Voz hablada y tiempos de cada visema | voz en español de Windows | `voz/voz.ps1` |
+| Mover los labios con el audio | motor propio | `Voz.h`, `Habla.h` |
+
+El audio se envía a Google solo al pulsar F9 y la grabación se borra después; `registro_stt.csv` guarda la
+transcripción y los tiempos. Pidan consentimiento a quien pruebe y borren el registro cuando ya no haga falta. Sin
+Internet o sin clave, siguen las órdenes escritas (ENTER) y los controles.
+
+**Falta:** las pruebas con tres hablantes y ruido, la tabla de errores y las métricas del informe.
 
 ## Lo que falta
 **Las tres escenas**
