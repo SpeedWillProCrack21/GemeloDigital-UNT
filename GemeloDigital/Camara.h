@@ -35,8 +35,8 @@ public:
     Camara(string nombre) {
         this->nombre = nombre;
         fov = 60.0f;
-        cerca = 0.1f;
-        lejos = 200.0f;
+        cerca = 0.15f;
+        lejos = 1500.0f;     // se ve el paisaje de la ciudad universitaria
         tamOrtho = 15.0f;
         ortografica = false;
     }

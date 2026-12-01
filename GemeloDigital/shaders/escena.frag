@@ -333,9 +333,11 @@ void main() {
         if (r.a > 0.01) c = mix(c, r.rgb / r.a, F);
     }
 
-    // el patio de la salida esta al aire libre: el apagon no le quita la luz del dia
-    if (factorNormal < 0.5 && posMundo.z > 3.55 && posMundo.y < -8.5)
-        c += base * vec3(0.55, 0.57, 0.6) * (0.6 + 0.4 * max(N.y, 0.0));
+    // lo que esta fuera del edificio (patio, fachada y costados) recibe la luz del cielo, que el apagon no quita
+    bool alAire = posMundo.z > 3.56 || abs(posMundo.x) > 12.13 || posMundo.z < -57.12
+               || (posMundo.x < -8.75 && posMundo.z > 0.09) || (posMundo.x > 3.22 && posMundo.z > 0.12);
+    if (alAire)
+        c += base * vec3(0.52, 0.55, 0.60) * (0.65 + 0.35 * max(N.y, 0.0)) * (factorNormal < 0.5 ? 1.25 : 0.75);
 
     if (material.usaEmisiva) c += texture(texEmisiva, uv).rgb * 1.5;
     c += base * material.emisivo;

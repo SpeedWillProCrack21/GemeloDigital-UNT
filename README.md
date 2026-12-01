@@ -13,6 +13,7 @@ y el enunciado en `docs/`.
 - Escalera del 3º al 1º piso, con la salida de la facultad y una vereda.
 - Los 4 avatares (escaneo original) con esqueleto y animaciones; la unión de las manos está difuminada.
 - Puertas de madera modeladas y texturas de paredes.
+- Fachada real de la facultad, escalera con sus mayólicas y terrazo, cielo y paisaje del campus (tecla `7`).
 - Simulación de incendio, sismo y evacuación en el tercer piso, rutas con A* y métricas.
 - Sombras, ray tracing propio y partículas.
 - Exterior de la Ciudad Universitaria (tecla `F8`), con la Facultad de Ciencias Físicas y Matemáticas.

@@ -16,6 +16,7 @@ import plano as P
 
 CENTRO = (905.0, 406.5)      # centro de la vista (1810 x 813)
 PISO_M = 3.5
+ENTORNO = "--entorno" in sys.argv       # el campus como paisaje alrededor del pabellon (mismas coordenadas)
 ANCHO_CAMPUS = 620.0         # metros de lado a lado del terreno (escala del plano)
 azar = random.Random(21)
 
@@ -112,7 +113,16 @@ def caja(mat, c, ex, ey, z0, z1):
     cara(mat, [(p.x, p.y, z1) for p in q])
 
 
+hueco = None        # en el modo entorno: funcion que dice si un punto cae donde va el pabellon
+
+
+def tapa(pts):
+    return hueco is not None and any(hueco(p) for p in pts)
+
+
 def edificio(pts, pisos, muro):
+    if tapa(list(pts) + [sum(pts, Vector((0, 0))) / len(pts)]):
+        return
     pts = antihorario(pts)
     h = pisos * PISO_M
     for i in range(len(pts)):
@@ -146,6 +156,8 @@ def edificio(pts, pisos, muro):
 
 
 def arbol(p, escala=1.0):
+    if tapa([p]):
+        return
     r = azar.uniform(2.2, 3.3) * escala
     alto = azar.uniform(2.2, 3.4) * escala
     caja("Tronco", p, Vector((0.28, 0)), Vector((0, 0.28)), 0, alto)
@@ -162,6 +174,8 @@ def arbol(p, escala=1.0):
 
 def camino(pts, ancho, z):
     for a, b in zip(pts[:-1], pts[1:]):
+        if tapa([a, b, (a + b) / 2]):
+            continue
         d = b - a
         if d.length < 0.1:
             continue
@@ -179,6 +193,32 @@ def dentro(p, pol):
             hay = not hay
     return hay
 
+
+def marco_entorno():
+    """transformacion que pone la entrada de la facultad del plano en la salida del pabellon (0, -3.4) mirando a -Y"""
+    P_ = antihorario([suelo(r, x, y, p * PISO_M) for r, p, pts in P.FACULTAD[:1] for x, y in pts])
+    lados = [(P_[i - 1], P_[i]) for i in range(len(P_))]
+    largos = sorted(lados, key=lambda l: -(l[1] - l[0]).length)[:2]
+    a, b = min(largos, key=lambda l: l[0].y + l[1].y)
+    d_ = (b - a).normalized()
+    n = Vector((d_.y, -d_.x))
+    centro = a.lerp(b, 0.5)
+    giro = math.atan2(-1.0, 0.0) - math.atan2(n.y, n.x)
+    c, s = math.cos(giro), math.sin(giro)
+
+    def al_pabellon(p):
+        q = p - centro
+        return Vector((c * q.x - s * q.y, s * q.x + c * q.y - 3.4))
+    return al_pabellon
+
+
+if ENTORNO:
+    al_pabellon = marco_entorno()
+
+    def hueco(p):
+        q = al_pabellon(p)
+        # la huella del pabellon, su patio y un margen
+        return (-24.0 < q.x < 26.0 and -34.0 < q.y < 64.0)
 
 # ---------------- el campus ----------------
 terreno = [suelo(r, x, y) for r, x, y in P.TERRENO]
@@ -286,7 +326,16 @@ def entrada_facultad():
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-pos_entrada, frente_entrada = entrada_facultad()
+if ENTORNO:
+    pos_entrada, frente_entrada = Vector((0, 0)), Vector((0, -1))
+    for bm in MALLAS.values():
+        for v in bm.verts:
+            q = al_pabellon(Vector((v.co.x, v.co.y)))
+            # las capas del suelo se separan mas (de lejos parpadean) y quedan bajo el patio (z = -10.9)
+            z = v.co.z * 2.5 - 0.5 if v.co.z < 0.3 else v.co.z - 0.2
+            v.co = (q.x, q.y, z - 10.9)
+else:
+    pos_entrada, frente_entrada = entrada_facultad()
 
 for nombre, bm in MALLAS.items():
     if not bm.faces:
@@ -306,7 +355,11 @@ for nombre, bm in MALLAS.items():
 
 destino = os.path.abspath("GemeloDigital/recursos/campus")
 os.makedirs(destino, exist_ok=True)
-bpy.ops.export_scene.gltf(filepath=os.path.join(destino, "campus.glb"), export_format='GLB', export_yup=True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(destino, "entorno.glb" if ENTORNO else "campus.glb"),
+                          export_format='GLB', export_yup=True)
+if ENTORNO:
+    print("ENTORNO listo")
+    sys.exit(0)
 # punto de vista inicial: frente a la entrada de la facultad (coordenadas del motor: x, y arriba, z = -norte)
 mira = Vector((pos_entrada.x, 5.0, -pos_entrada.y))
 ojo = pos_entrada + frente_entrada * 48

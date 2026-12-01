@@ -149,7 +149,7 @@ public:
     // la vista de corte quita los muros de la caja de escalera que tapan la bajada
     void mostrarCorte(bool corte) {
         for (Objeto* o : objetos)
-            for (const char* n : { "Muro_Escalera_Fondo", "Muro_Escalera_Ojo", "Puerta_Calle", "Marco_Salida", "Letrero_Salida" })
+            for (const char* n : { "Muro_Escalera_Fondo", "Muro_Escalera_Ojo", "Fachada_Corte", "Letrero_Salida" })
                 if (o->nombre.compare(0, strlen(n), n) == 0) o->visible = !corte;
     }
     glm::vec3 pasilloMin, pasilloMax;
@@ -201,6 +201,9 @@ public:
             { "Guardapolvo", "granito", 0.8f, 48.0f, 0.3f },
             { "Puerta", "madera_puerta", 0.9f, 48.0f, 0.35f },
             { "Panel", "madera_cabina", 0.9f, 24.0f, 0.15f },
+            { "Ladrillo", "ladrillo", 1.2f, 12.0f, 0.04f },
+            { "Mayolica", "mayolica", 1.2f, 64.0f, 0.3f },
+            { "GranitoEscalera", "granito_escalera", 0.45f, 48.0f, 0.2f },
         };
         for (const Acabado& a : acabados) {
             Material* m = crearMaterial(a.textura, a.metros);
@@ -213,6 +216,16 @@ public:
             }
             for (Objeto* o : objetos)
                 if (o->material->nombre == a.material) o->material = m;
+        }
+
+        // carteles de la fachada: foto con las UV del plano
+        const char* carteles[][2] = { { "CartelEscuela", "cartel_escuela" }, { "CartelBicentenario", "cartel_bicentenario" },
+                                      { "CartelHorario", "cartel_horario" } };
+        for (auto& c : carteles) {
+            Material* original = edificio.buscarMaterial(c[0]);
+            if (!original) continue;
+            original->texColor = Textura::cargar(string("recursos/texturas/") + c[1] + ".jpg", true);
+            original->color = glm::vec3(1.0f);
         }
 
         matBarrera = new Material("barrera", glm::vec3(0.8f, 0.2f, 0.15f));

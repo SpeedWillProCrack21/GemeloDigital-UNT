@@ -23,8 +23,8 @@ public:
         mira = glm::vec3(0);
     }
 
-    bool cargar() {
-        if (!modelo.cargar("recursos/campus/campus.glb", glm::mat4(1.0f), objetos, 1e9f)) return false;
+    bool cargar(const string& archivo = "recursos/campus/campus.glb") {
+        if (!modelo.cargar(archivo, glm::mat4(1.0f), objetos, 1e9f)) return false;
         ifstream f("recursos/campus/campus_datos.txt");
         string linea, tipo;
         while (getline(f, linea)) {
@@ -33,6 +33,13 @@ public:
             if (tipo == "camara") ss >> ojo.x >> ojo.y >> ojo.z >> mira.x >> mira.y >> mira.z;
         }
         for (Objeto* o : objetos) o->material->especular = 0.03f;
+        // los muros de ladrillo del campus usan la misma textura de las fotos
+        Material* ladrillo = modelo.buscarMaterial("Ladrillo");
+        if (ladrillo) {
+            ladrillo->texColor = Textura::cargar("recursos/texturas/ladrillo_diff.jpg", true);
+            ladrillo->color = glm::vec3(1.0f);
+            ladrillo->triplanar = 1.2f;
+        }
         cout << "Campus: " << objetos.size() << " mallas, " << modelo.triangulos << " triangulos (F8 para verlo)" << endl;
         return true;
     }
@@ -45,12 +52,11 @@ public:
         return c;
     }
 
-    void dibujar(Shader& sh, Camara* cam, float aspecto) {
-        glClearColor(0.62f, 0.74f, 0.85f, 1.0f);     // cielo
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    // se dibuja sobre el cielo ya pintado; la vista llega de fuera (puede traer el temblor del sismo)
+    void dibujar(Shader& sh, Camara* cam, const glm::mat4& vista, const glm::mat4& proyeccion) {
         sh.usar();
-        sh.setMat4("vista", cam->getVista());
-        sh.setMat4("proyeccion", cam->getProyeccion(aspecto));
+        sh.setMat4("vista", vista);
+        sh.setMat4("proyeccion", proyeccion);
         sh.setVec3("posCamara", cam->getPosicion());
         sh.setFloat("niebla", 0.0f);
         sh.setFloat("corteY", 1e9f);

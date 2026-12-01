@@ -10,6 +10,7 @@
 #include "InspectorVertices.h"
 #include "TrazadoRayos.h"
 #include "Campus.h"
+#include "Cielo.h"
 #include <direct.h>
 
 int ancho = 1280, alto = 720;
@@ -17,6 +18,11 @@ const int NUM_AGENTES = 25;
 
 Escena escena;
 Campus campus;                     // exterior de la universidad (F8)
+Campus entorno;                    // el mismo campus como paisaje alrededor del pabellon
+bool hayEntorno = false;
+Cielo cielo;
+int camPatio = -1;                 // vista a ras de suelo desde el patio (7)
+vector<float> fotosPatio;          // --foto-patio s
 int camCampus = -1;                // indice de su camara en la lista
 int camAntes = 0;                  // camara a la que se vuelve al salir del campus
 int camBajada = -1;                // vista de corte de la escalera (6)
@@ -81,7 +87,7 @@ void ayuda() {
     cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
     cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
     cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras, K ray tracing" << endl;
-    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | 6 ver la bajada | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
+    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | 6 ver la bajada | 7 patio | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
     cout << "----------------------------------------------------------------------" << endl;
 }
 
@@ -201,6 +207,7 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
             camActual = tecla - GLFW_KEY_1;
             break;
         case GLFW_KEY_6: if (camBajada >= 0) camActual = camBajada; break;
+        case GLFW_KEY_7: if (camPatio >= 0) camActual = camPatio; break;
         case GLFW_KEY_P: if (soloPress) camaras[camActual]->ortografica = !camaras[camActual]->ortografica; break;
         case GLFW_KEY_L: if (soloPress) escena.alternarApagon(); break;
         case GLFW_KEY_H: ayuda(); break;
@@ -359,6 +366,7 @@ int main(int argc, char** argv) {
         else if (a == "--duracion" && i + 1 < argc) duracionAuto = atof(argv[++i]);
         else if (a == "--campus") verCampusAlInicio = true;
         else if (a == "--foto-bajada" && i + 1 < argc) fotosBajada.push_back(atof(argv[++i]));
+        else if (a == "--foto-patio" && i + 1 < argc) fotosPatio.push_back(atof(argv[++i]));
         else if (a == "--sin-trazado") modoTrazado = 0;
         else if (a == "--calidad") modoTrazado = 2;
         else if (a == "--ventana" && i + 1 < argc) sscanf(argv[++i], "%dx%d", &ancho, &alto);
@@ -427,6 +435,14 @@ int main(int argc, char** argv) {
         corte->ubicar(20.0f, 74.0f);
         camBajada = camaras.size();
         camaras.push_back(corte);
+        CamaraOrbital* patio = new CamaraOrbital(glm::vec3(0.5f, -4.6f, 4.0f), 25.0f, "Patio");
+        patio->ubicar(16.0f, 92.0f);
+        camPatio = camaras.size();
+        camaras.push_back(patio);
+    }
+    {
+        hayEntorno = entorno.cargar("recursos/campus/entorno.glb");
+        if (!cielo.iniciar()) return -1;
     }
     if (campus.cargar()) {
         camCampus = camaras.size();
@@ -483,6 +499,12 @@ int main(int argc, char** argv) {
             pedirCaptura = true;
         }
 
+        if (!fotosPatio.empty() && sim.tSim >= fotosPatio.front()) {
+            fotosPatio.erase(fotosPatio.begin());
+            camActual = camPatio;
+            pedirCaptura = true;
+        }
+
         if (!fotosBajada.empty() && sim.escenario && sim.tEscenario >= fotosBajada.front()) {
             fotosBajada.erase(fotosBajada.begin());
             camActual = camBajada;
@@ -508,7 +530,11 @@ int main(int argc, char** argv) {
 
         // el exterior es otra escena: se dibuja solo y se salta el resto del cuadro
         if (camActual == camCampus) {
-            campus.dibujar(shEscena, camaras[camActual], (float)ancho / alto);
+            Camara* cc = camaras[camActual];
+            glm::mat4 Vc = cc->getVista(), Pc = cc->getProyeccion((float)ancho / alto);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            cielo.dibujar(Vc, Pc, 1.0f);
+            campus.dibujar(shEscena, cc, Vc, Pc);
             if (pedirCaptura) {
                 guardarCaptura();
                 pedirCaptura = false;
@@ -547,6 +573,11 @@ int main(int argc, char** argv) {
         glm::vec3 fondo = (densNiebla > 0 && !desdeArriba) ? aPantalla(cNiebla) : glm::vec3(0.07f, 0.08f, 0.11f);
         glClearColor(fondo.r, fondo.g, fondo.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        // cielo y paisaje: lo que se ve por las ventanas, desde el patio y desde arriba (el humo de adentro
+        // no los tapa porque se dibujan antes; el pabellon pone despues sus propios valores en el shader)
+        cielo.dibujar(V, P, sim.escenario && sim.escenario->cortaLuz() ? 0.82f : 1.0f);
+        if (hayEntorno) entorno.dibujar(shEscena, cam, V, P);
 
         shEscena.usar();
         shEscena.setMat4("vista", V);
@@ -643,6 +674,8 @@ int main(int argc, char** argv) {
     for (Avatar* a : avatares) { a->modelo.liberar(); delete a; }
     escena.liberar();
     campus.liberar();
+    entorno.liberar();
+    cielo.liberar();
     sombras.liberar();
     particulas.liberar();
     lineas.liberar();

@@ -110,6 +110,17 @@ Simplificaciones: la BVH solo tiene la geometría fija (las personas no se refle
 salen del mapa de sombras); cada ambiente es una luz puntual, por eso puertas, columnas y vigas no tapan esa luz; el
 fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más opacos en ángulo rasante).
 
+## Facultad por fuera, escalera y paisaje
+Todo sale de las fotos de `referencias/facultad/`. `herramientas/texturas_facultad.py` arma el ladrillo y las
+mayólicas con piezas recortadas de las fotos (así repiten sin costura), el terrazo de la escalera y los carteles
+(recorte con corrección de perspectiva). `generar_pabellon.py` (`fachada_exterior`) modela la fachada: paño con la
+gigantografía, volumen del ingreso con la puerta de tableros, terraza con techo de calamina, ala con toldo y mesas,
+los dos pisos de abajo en ladrillo, árboles y arbustos. La escalera lleva mayólica, terrazo, cantoneras de aluminio,
+borde de cemento y pasamanos. Las medidas de la fachada son estimadas de las fotos.
+
+El paisaje es el campus colocado alrededor del pabellón (`generar_campus.py -- --entorno`, `entorno.glb`) y un cielo
+nublado (`Cielo.h`, `shaders/cielo.*`). La tecla `7` es la vista desde el patio.
+
 ## Bajada y zonas seguras
 Al llegar al inicio de la escalera el agente pasa a "bajando" y recorre en 3D los puntos `bajada` de
 `pabellon_datos.txt` (escalera, puerta y patio) hasta un lugar dentro de una zona segura (`zonas_seguras` en

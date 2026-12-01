@@ -48,3 +48,12 @@ GemeloDigital/recursos/escaneos/*/intentos/*/*_malla.npz
 GemeloDigital/recursos/escaneos/*/intentos/*/*.blend
 GemeloDigital/recursos/escaneos/*/intentos/*/comparar_con_fotos.jpg
 GemeloDigital/recursos/escaneos/*/intentos/*/foto_de_juego.jpg
+
+# fotos de la facultad: solo se suben las cinco que usa herramientas/texturas_facultad.py
+Imagenes de Facultad/
+referencias/facultad/*
+!referencias/facultad/fac_04.jpg
+!referencias/facultad/fac_17.jpg
+!referencias/facultad/fac_19.jpg
+!referencias/facultad/fac_22.jpg
+!referencias/facultad/fac_25.jpg

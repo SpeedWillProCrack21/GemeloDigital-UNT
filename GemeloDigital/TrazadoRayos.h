@@ -222,7 +222,7 @@ public:
             // columna no existe con los fluorescentes repartidos del techo real (esas las da el mapa de sombras
             // de la luz cenital, suavizado con PCF). Los rayos de sombra solo chocan con lo que separa ambientes.
             const string& m = o->material->nombre;
-            bool sombra = m == "Pared" || m == "Zocalo" || m == "Panel" || m == "Tabique";
+            bool sombra = m == "Pared" || m == "Zocalo" || m == "Panel" || m == "Tabique" || m == "Mayolica" || m == "Ladrillo";
             const vector<unsigned int>& idx = o->malla->indices;
             for (size_t k = 0; k + 2 < idx.size(); k += 3)
                 agregar(glm::vec3(M * glm::vec4(o->malla->posiciones[idx[k]], 1.0f)),
