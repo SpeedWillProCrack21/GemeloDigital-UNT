@@ -65,6 +65,7 @@ for fila in range(16):
             ladrillo[y0:y1, cx] = parche[:, dx_]
             relieve[y0:y1, cx] = 3.0
         x += ancho
+ladrillo *= np.array([0.80, 0.78, 0.84])          # mas oscuro y apagado, como en la foto 27
 guardar("ladrillo", ladrillo, cv2.GaussianBlur(relieve, (0, 0), 1.5), 0.6, 0.85)
 
 # ---------------- mayolica: piezas de 15 x 30 cm en columnas trabadas; la textura cubre 1.2 x 1.2 m ----------------
@@ -105,6 +106,92 @@ l = int(min(h, w) * 0.72)
 corte = g[(h - l) // 2:(h + l) // 2, (w - l) // 2:(w + l) // 2]
 granito = sin_costura(cv2.resize(parejo(corte, 45).astype(np.float32), (lado, lado)), 90)
 guardar("granito_escalera", granito, None, 0.12, 0.35)
+
+
+# ---------------- piso de afuera: dos losas del caminito de la foto 27 vistas desde arriba ----------------
+def rectificar(img, esquinas, ancho, alto):
+    H = cv2.getPerspectiveTransform(np.float32(esquinas), np.float32([(0, 0), (ancho, 0), (ancho, alto), (0, alto)]))
+    return cv2.warpPerspective(img, H, (ancho, alto), flags=cv2.INTER_CUBIC)
+
+
+calle = foto(27)
+losa_a = parejo(rectificar(calle, [(112, 1062), (302, 1060), (252, 1236), (24, 1240)], 500, 500), 70)
+losa_b = parejo(rectificar(calle, [(336, 1060), (524, 1058), (556, 1230), (290, 1236)], 500, 500), 70)
+tono_losa = (losa_a.reshape(-1, 3).mean(0) + losa_b.reshape(-1, 3).mean(0)) / 2 * np.array([0.94, 0.95, 0.96])
+concreto = np.zeros((lado, lado, 3), np.float32)
+for i in range(2):
+    for j in range(2):
+        pieza = (losa_a, losa_b)[(i + j) % 2]
+        if i:
+            pieza = pieza[::-1]
+        if j:
+            pieza = pieza[:, ::-1]
+        pieza = cv2.resize(pieza.astype(np.float32), (512, 512))
+        pieza = pieza - pieza.reshape(-1, 3).mean(0) + tono_losa * (0.95 + 0.1 * azar.rand())
+        concreto[i * 512:(i + 1) * 512, j * 512:(j + 1) * 512] = pieza
+for k in (0, 512):                                    # juntas entre losas
+    concreto[k:k + 5, :] *= 0.62
+    concreto[:, k:k + 5] *= 0.62
+guardar("concreto", concreto, None, 0.2, 0.85)
+
+tierra = parejo(calle[1150:1275, 668:793], 25)
+tierra = cv2.resize(tierra.astype(np.float32), (512, 512), interpolation=cv2.INTER_CUBIC)
+guardar("tierra", sin_costura(tierra, 70) * 0.94, None, 0.4, 0.95)
+
+
+# ---------------- pasto, corteza y racimos de hojas (tonos apagados) ----------------
+def grano_suave(tam, sigma, sigma_y=None):
+    """ruido que repite sin costura (filtrado en frecuencia), con desviacion 1"""
+    sy = sigma_y or sigma
+    fy, fx = np.fft.fftfreq(tam)[:, None], np.fft.fftfreq(tam)[None, :]
+    f = np.fft.fft2(azar.randn(tam, tam)) * np.exp(-2 * np.pi ** 2 * ((fx * sigma) ** 2 + (fy * sy) ** 2))
+    r = np.real(np.fft.ifft2(f)).astype(np.float32)
+    return (r - r.mean()) / r.std()
+
+
+pasto = np.zeros((lado, lado, 3), np.float32) + np.array([54, 94, 82], np.float32)
+pasto *= (1 + 0.10 * grano_suave(lado, 30) + 0.12 * grano_suave(lado, 1.2))[:, :, None]
+seco = np.clip(grano_suave(lado, 55) - 0.4, 0, 1)[:, :, None]
+pasto = pasto * (1 - seco * 0.6) + np.array([92, 122, 138], np.float32) * seco * 0.6      # manchas secas
+for _ in range(9000):                                   # briznas
+    x, y = azar.randint(lado), azar.randint(lado)
+    c = (40 + azar.randint(30), 88 + azar.randint(50), 80 + azar.randint(40))
+    cv2.line(pasto, (x, y), (x + azar.randint(-4, 5), y - azar.randint(3, 11)), c, 1, cv2.LINE_AA)
+guardar("pasto", pasto, None, 0.3, 0.95)
+
+fibra = grano_suave(512, 1.5, 14)
+guardar("corteza", np.array([66, 82, 96], np.float32)[None, None, :] * (1 + 0.22 * fibra)[:, :, None], fibra, 0.6, 0.95)
+
+
+def racimo(nombre, colores, cuantas, largo, flores=None):
+    """muchas hojas sueltas sobre fondo transparente: con esto las copas se ven caladas"""
+    color = np.zeros((512, 512, 3), np.uint8)
+    color[:] = colores[0]
+    alfa = np.zeros((512, 512), np.uint8)
+
+    def hoja(cx, cy, l, ang, c):
+        eje = (int(l), int(l * 0.46))
+        cv2.ellipse(color, (cx, cy), eje, ang, 0, 360, c, -1, cv2.LINE_AA)
+        cv2.ellipse(alfa, (cx, cy), eje, ang, 0, 360, 255, -1, cv2.LINE_AA)
+        dx, dy = np.cos(np.radians(ang)) * l, np.sin(np.radians(ang)) * l
+        cv2.line(color, (int(cx - dx), int(cy - dy)), (int(cx + dx), int(cy + dy)), tuple(int(v * 1.25) for v in c), 1, cv2.LINE_AA)
+    for _ in range(cuantas):
+        r, a = 225 * np.sqrt(azar.rand()), azar.rand() * 2 * np.pi
+        base = colores[azar.randint(len(colores))]
+        k = 0.8 + 0.4 * azar.rand()
+        hoja(int(256 + r * np.cos(a)), int(256 + r * np.sin(a)), largo * (0.7 + 0.6 * azar.rand()), azar.rand() * 180,
+             tuple(int(min(255, v * k)) for v in base))
+    if flores:
+        for _ in range(38):
+            r, a = 200 * np.sqrt(azar.rand()), azar.rand() * 2 * np.pi
+            cx, cy = int(256 + r * np.cos(a)), int(256 + r * np.sin(a))
+            for p in range(5):
+                hoja(cx + int(9 * np.cos(p * 1.256)), cy + int(9 * np.sin(p * 1.256)), 10, p * 72, flores)
+    cv2.imwrite(DESTINO + nombre + ".png", np.dstack([color, alfa]))
+
+
+racimo("hojas", [(38, 72, 58), (46, 86, 68), (30, 60, 46), (52, 96, 86)], 460, 25)
+racimo("hojas_flor", [(58, 92, 78), (68, 104, 88), (48, 80, 66)], 190, 22, flores=(128, 92, 190))
 
 
 # ---------------- carteles: recorte corrigiendo la perspectiva ----------------

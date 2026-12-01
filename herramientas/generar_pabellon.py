@@ -6,6 +6,7 @@
 
 import bpy
 import bmesh
+from mathutils import Vector
 import json
 import math
 import os
@@ -83,12 +84,12 @@ COLORES = {
     "Texto": ((0.05, 0.05, 0.05, 1), 1.0),
     "Letrero": ((0.05, 0.55, 0.22, 1), 0.5),
     "Bronce": ((0.72, 0.56, 0.24, 1), 0.3),
-    "Cesped": ((0.28, 0.48, 0.22, 1), 0.9),
-    "ZonaSegura": ((0.05, 0.62, 0.25, 1), 0.7),
+    "Cesped": ((0.32, 0.37, 0.23, 1), 0.95),
+    "ZonaSegura": ((0.13, 0.36, 0.23, 1), 0.8),
     "ZonaSeguraFondo": ((0.72, 0.86, 0.66, 1), 0.8),
     # facultad por fuera y escalera (fotos de referencias/facultad)
     "Ladrillo": ((0.62, 0.24, 0.23, 1), 0.85),
-    "CremaFachada": ((0.82, 0.75, 0.55, 1), 0.8),
+    "CremaFachada": ((0.74, 0.69, 0.55, 1), 0.85),
     "Mayolica": ((0.68, 0.53, 0.33, 1), 0.25),
     "GranitoEscalera": ((0.62, 0.59, 0.54, 1), 0.35),
     "Aluminio": ((0.60, 0.61, 0.62, 1), 0.3),
@@ -105,6 +106,14 @@ COLORES = {
     "Hojas": ((0.33, 0.45, 0.22, 1), 0.9),
     "Tronco": ((0.35, 0.26, 0.18, 1), 0.9),
     "Flor": ((0.82, 0.22, 0.40, 1), 0.8),
+    "HojasFlor": ((0.40, 0.45, 0.30, 1), 0.9),
+    "Tierra": ((0.42, 0.34, 0.26, 1), 0.95),
+    "Reja": ((0.10, 0.10, 0.11, 1), 0.5),
+    "Baranda": ((0.20, 0.14, 0.15, 1), 0.35),
+    "ConcretoViejo": ((0.66, 0.64, 0.59, 1), 0.9),
+    "Maceta": ((0.55, 0.27, 0.18, 1), 0.8),
+    "ZonaPintada": ((0.20, 0.42, 0.27, 1), 0.9),
+    "BlancoViejo": ((0.80, 0.78, 0.72, 1), 0.85),
     "Guardapolvo": ((0.30, 0.30, 0.31, 1), 0.3),
 }
 
@@ -775,6 +784,16 @@ def cabina(c):
     datos.append("ambiente %s oficina %.3f %.3f %.3f %.3f" % (nom, mx0, mz0, mx1, mz1))
 
 
+def puertas_vidrio(nombre, y, x, ancho, alto, lado):
+    """dos hojas de vidrio con marco de aluminio, abiertas hacia afuera"""
+    for k, bisagra in enumerate((x - ancho / 2, x + ancho / 2)):
+        w = ancho / 2
+        y0, y1 = y + lado * T / 2, y + lado * (T / 2 + w)
+        u = bisagra + (0.02 if k == 0 else -0.02)
+        marco("Puerta_%s_%d" % (nombre, k + 1), False, u, min(y0, y1), max(y0, y1), 0.02, alto, 1, 1.0)
+        panel("Vidrio_%s_%d" % (nombre, k + 1), False, u, min(y0, y1) + 0.03, max(y0, y1) - 0.03, 0.06, alto - 0.04, 0.008, "Vidrio")
+
+
 def fachada(nombre, y, muro_id):
     xa, xb = -(A / 2 + F), A / 2 + F
     lado = -1 if muro_id == "inicio" else 1      # las puertas abren hacia afuera
@@ -787,7 +806,7 @@ def fachada(nombre, y, muro_id):
         u0 = min(sal["x"] - w / 2, -(A / 2 - 0.25))
         u1 = max(sal["x"] + w / 2, A / 2 - 0.25)
         vanos.append((u0 - xa, u1 - xa, -0.1, h + PUERTA["sobreluz"]))
-        hojas("Salida_" + sal["nombre"], True, y, sal["x"], w, h, lado, 2)
+        puertas_vidrio("Salida_" + sal["nombre"], y, sal["x"], w, h, lado)
         ventana("Sobreluz_Salida_" + sal["nombre"], True, y, sal["x"] - w / 2, sal["x"] + w / 2, h, h + PUERTA["sobreluz"], 2)
         # mampara de vidrio a los lados de la puerta, dentro del ancho del pasillo
         for d in (-1, 1):
@@ -861,17 +880,10 @@ def escalera():
         luminaria("Descanso_Piso%d" % (3 - k), "Luminaria_Descanso_%d" % (3 - k), 0.0, -fd / 2, z + 3.2)
 
     bloque("Muro_Escalera_Ojo", xl, t1[1], zb, xi, t2[0], 1.0, "Mayolica")
-    # baranda del descanso: barrotes de fierro y pasamanos de madera
-    bmb = bmesh.new()
-    u = t2[0] + 0.06
-    while u < -e:
-        caja(bmb, xi - 0.012, u - 0.012, 0.0, xi + 0.012, u + 0.012, 0.95, 0)
-        u += 0.16
-    caja(bmb, xi - 0.035, t2[0], 0.95, xi + 0.035, 0.0, 1.03, 1)
-    objeto("Baranda_Descanso", malla("Baranda_Descanso", bmb, ["Metal", "MaderaEntrada"]))
+    reja_escalera(xi, -fd + e, t1[1], -e, H)
     bloque("Muro_Escalera_Lado", xf - T, -fd, zb, xf, 0.0, H, "Mayolica")
-    bloque("Muro_Descanso_Lado", A / 2, -fd, zb, A / 2 + T, 0.0, H, "Mayolica")
-    bloque("Techo_Escalera", xf - T, -fd - T, H, A / 2 + T, -e, H + G["grosor_losa"], "Techo")
+    bloque("Muro_Descanso_Lado", A / 2, -fd, zb, A / 2 + T, 0.0, 0.0, "Mayolica")
+    bloque("Techo_Escalera", xf - T, -fd - T, H, xi, -e, H + G["grosor_losa"], "Techo")
     luminaria("Descanso", "Luminaria_Descanso", 0.0, -fd / 2)
 
     # muro del lado de los pasillos de abajo (arriba lo cierra la fachada del tercer piso)
@@ -887,22 +899,13 @@ def escalera():
     s = E["salida_calle"]
     u0, u1 = s["x"] - s["ancho"] / 2, s["x"] + s["ancho"] / 2
     zd = zb + s["alto"]
-    for nom, a, b, z0, z1 in (("Izq", xf - T, u0, zb, H), ("Der", u1, A / 2 + T, zb, H), ("Dintel", u0, u1, zd, H)):
+    xb = xi                   # desde aqui hacia la derecha el tercer piso es balcon: el muro no sube
+    for nom, a, b, z0, z1 in (("Alto", xf - T, xb, zb, H), ("Izq", xb, u0, zb, 0.0), ("Der", u1, A / 2 + T, zb, 0.0),
+                              ("Dintel", u0, u1, zd, 0.0)):
         bloque("Muro_Escalera_Fondo_" + nom, a, -fd - T, z0, b, -fd, z1, "Mayolica")
     bloque("Letrero_Salida", s["x"] - 0.4, -fd, zd + 0.15, s["x"] + 0.4, -fd + 0.03, zd + 0.45, "Letrero")
     # patio de afuera: losetas de concreto, jardin y las zonas seguras donde se reune la gente
     bloque("Vereda_Salida", xf - 5.0, -fd - 7.5, zb - 0.2, A / 2 + 10.0, -fd - T, zb, "Losetas")
-    bm = bmesh.new()
-    gx = xf - 5.0
-    while gx < A / 2 + 10.0:
-        caja(bm, gx, -fd - 7.5, zb, gx + 0.025, -fd - T, zb + 0.004)
-        gx += 1.2
-    gy = -fd - 7.5
-    while gy < -fd - T:
-        caja(bm, xf - 5.0, gy, zb, A / 2 + 10.0, gy + 0.025, zb + 0.005)
-        gy += 1.2
-    objeto("Juntas_Vereda", malla("Juntas_Vereda", bm, ["Junta"]))
-    bloque("Jardin_Patio", xf - 5.0, -fd - 24.0, zb - 0.22, A / 2 + 10.0, -fd - 7.5, zb - 0.01, "Cesped")
     fachada_exterior(xf, fd, zb, s)
     for k, z_seg in enumerate(E["zonas_seguras"]):
         zona_segura(k + 1, z_seg["x"], -fd - z_seg["distancia"], zb, z_seg["radio"])
@@ -935,25 +938,67 @@ def escalera():
     return xf, fd
 
 
+def reja_escalera(x, y_ini, y_puerta, y_fin, alto):
+    """reja de fierro entre el balcon y la escalera, con su puerta de dos hojas abierta (foto del balcon): el paso
+    es el del tramo que baja (de y_ini a y_puerta); el resto es reja fija sobre un zocalo blanco"""
+    bm = bmesh.new()
+
+    def barras(y0, y1, z0, z1, xx=x, paso=0.17, travesanos=(), marco=0.035):
+        y = y0
+        k = 0
+        while y <= y1 + 1e-6:
+            caja(bm, xx - 0.009, y - 0.009, z0, xx + 0.009, y + 0.009, z1, 0)
+            if y + paso <= y1:                    # travesanos cortos alternados, el dibujo de la reja
+                z = z0 + 0.25 + (k % 3) * 0.16
+                while z < z1 - 0.1:
+                    caja(bm, xx - 0.007, y, z, xx + 0.007, y + paso, z + 0.014, 0)
+                    z += 0.48
+            y += paso
+            k += 1
+        for z in (z0, z1) + tuple(travesanos):
+            caja(bm, xx - 0.02, y0, z - marco / 2, xx + 0.02, y1, z + marco / 2, 0)
+        for yy in (y0, y1):
+            caja(bm, xx - 0.02, yy - 0.025, z0, xx + 0.02, yy + 0.025, z1, 0)
+    barras(y_ini, y_puerta, 2.3, alto - 0.35)                   # sobre la puerta
+    barras(y_puerta + 0.2, y_fin, 0.85, alto - 0.35)            # reja fija
+    caja(bm, x - 0.06, y_puerta + 0.2, 0.0, x + 0.06, y_fin, 0.85, 1)
+    caja(bm, x - 0.1, y_puerta, 0.0, x + 0.1, y_puerta + 0.2, alto - 0.35, 1)      # columna
+    caja(bm, x - 0.1, y_ini, alto - 0.35, x + 0.1, y_fin, alto, 2)                 # viga de concreto
+    objeto("Reja_Escalera", malla("Reja_Escalera", bm, ["Reja", "BlancoViejo", "ConcretoViejo"]))
+    # hojas de la puerta abiertas hacia el balcon, pegadas a los bordes del paso
+    for k, y in enumerate((y_ini + 0.04, y_puerta - 0.04)):
+        bm = bmesh.new()
+
+        def p(x0, x1, z0, z1, g=0.025):
+            caja(bm, x + x0, y - g / 2, z0, x + x1, y + g / 2, z1)
+        ancho = 0.72
+        for i in range(6):
+            u = 0.03 + i * (ancho - 0.06) / 5
+            p(u - 0.009, u + 0.009, 0.05, 2.25)
+        for z0, z1 in ((0.05, 0.22), (1.02, 1.18), (2.1, 2.25)):
+            p(0.02, ancho, z0, z1, 0.035)
+        p(0.02, 0.05, 0.05, 2.25, 0.035)
+        p(ancho - 0.03, ancho, 0.05, 2.25, 0.035)
+        objeto("Reja_Hoja_%d" % (k + 1), malla("Reja_Hoja_%d" % (k + 1), bm, ["Reja"]))
+
+
 def zona_segura(n, x, y, z, radio):
     """circulo pintado en el piso con su poste y letrero"""
     nom = "Zona_Segura_%d" % n
+    bloque(nom + "_Losa", x - radio - 0.3, y - radio - 0.3, z - 0.2, x + radio + 0.3, y + radio + 0.3, z + 0.006, "Losetas")
     bm = bmesh.new()
-    lados = 40
-    for r0, r1, alto, mat in ((radio - 0.35, radio, 0.04, 0), (0.0, radio - 0.35, 0.02, 1)):
-        for i in range(lados):
-            a0, a1 = 2 * math.pi * i / lados, 2 * math.pi * (i + 1) / lados
-            pts = [(x + r1 * math.cos(a0), y + r1 * math.sin(a0)), (x + r1 * math.cos(a1), y + r1 * math.sin(a1)),
-                   (x + r0 * math.cos(a1), y + r0 * math.sin(a1)), (x + r0 * math.cos(a0), y + r0 * math.sin(a0))]
-            if r0 == 0.0:
-                pts = pts[:2] + [(x, y)]
-            bm.faces.new([bm.verts.new((px, py, z + alto)) for px, py in pts]).material_index = mat
-    objeto(nom, malla(nom, bm, ["ZonaSegura", "ZonaSeguraFondo"]))
+    lados = 56
+    for i in range(lados):                   # aro pintado, angosto y gastado
+        a0, a1 = 2 * math.pi * i / lados, 2 * math.pi * (i + 1) / lados
+        pts = [(x + rr * math.cos(aa), y + rr * math.sin(aa)) for rr, aa in
+               ((radio, a0), (radio, a1), (radio - 0.14, a1), (radio - 0.14, a0))]
+        bm.faces.new([bm.verts.new((px, py, z + 0.014)) for px, py in pts])
+    objeto(nom, malla(nom, bm, ["ZonaPintada"]))
     yp = y - radio - 0.2
-    bloque(nom + "_Poste", x - 0.05, yp - 0.05, z, x + 0.05, yp + 0.05, z + 1.9, "Metal")
-    bloque(nom + "_Tablero", x - 1.15, yp - 0.04, z + 1.9, x + 1.15, yp + 0.04, z + 2.6, "ZonaSegura")
+    bloque(nom + "_Poste", x - 0.03, yp - 0.03, z, x + 0.03, yp + 0.03, z + 1.75, "Metal")
+    bloque(nom + "_Tablero", x - 0.75, yp - 0.03, z + 1.75, x + 0.75, yp + 0.03, z + 2.15, "ZonaSegura")
     cu = bpy.data.curves.new(nom + "_texto", 'FONT')
-    cu.body, cu.size, cu.align_x, cu.align_y = "ZONA SEGURA", 0.28, 'CENTER', 'CENTER'
+    cu.body, cu.size, cu.align_x, cu.align_y = "ZONA SEGURA", 0.18, 'CENTER', 'CENTER'
     ob = bpy.data.objects.new(nom + "_texto", cu)
     bpy.context.scene.collection.objects.link(ob)
     me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
@@ -961,7 +1006,7 @@ def zona_segura(n, x, y, z, radio):
     bm = bmesh.new()
     for pol in me.polygons:            # el texto mira hacia el edificio (+Y)
         q = [me.vertices[i].co for i in pol.vertices]
-        bm.faces.new([bm.verts.new((x - v.x, yp + 0.06, z + 2.25 + v.y)) for v in q])
+        bm.faces.new([bm.verts.new((x - v.x, yp + 0.045, z + 1.95 + v.y)) for v in q])
     objeto(nom + "_Letras", malla(nom + "_Letras", bm, ["Luminaria"]))
     mx, mz = motor(x, y)
     datos.append("zona_segura %.3f %.3f %.3f %.3f" % (mx, z, mz, radio - 0.5))
@@ -1026,6 +1071,202 @@ def techo_calamina(nombre, x0, x1, y_muro, y_borde, z_muro, z_borde):
     objeto(nombre, malla(nombre, bm, ["TechoMetal"]))
 
 
+def tubo(bm, a, b, radio, mat=0, lados=8):
+    """tubo recto entre dos puntos"""
+    a, b = Vector(a), Vector(b)
+    d_ = (b - a).normalized()
+    u = d_.orthogonal().normalized()
+    v = d_.cross(u)
+    aros = [[bm.verts.new(p + (u * math.cos(k * 2 * math.pi / lados) + v * math.sin(k * 2 * math.pi / lados)) * radio)
+             for k in range(lados)] for p in (a, b)]
+    for k in range(lados):
+        bm.faces.new((aros[0][k], aros[0][(k + 1) % lados], aros[1][(k + 1) % lados], aros[1][k])).material_index = mat
+
+
+def balcon(ys, yf, fd, zb):
+    """el balcon del tercer piso (fotos del balcon): piso de granito, antepecho de concreto con baranda de tubo,
+    estructura de fierro negro y techo de calamina abierto por los lados, macetas y fierros que asoman"""
+    xa, xc = -2.1, A / 2 + T
+    bloque("Fachada_Corte_Balcon_Piso", -A / 2, ys - 0.07, -0.2, xc, -fd + 0.002, 0.004, "GranitoEscalera")
+    # antepecho del frente, de lado a lado (detras del letrero)
+    bloque("Fachada_Corte_Antepecho_Frente", -A / 2, ys - 0.08, -0.2, xc, ys + 0.1, 0.35, "CremaFachada")
+    # antepecho: el frente lo hace la franja del letrero; a la derecha, un muro bajo
+    bloque("Antepecho_Balcon_Der", xc - 0.2, ys - 0.08, 0.0, xc, -1.3, 0.62, "ConcretoViejo")
+    bm = bmesh.new()
+    recorrido = [(-A / 2 + 0.1, ys + 0.01), (xc - 0.1, ys + 0.01), (xc - 0.1, -1.32)]
+    for (ax, ay), (bx, by) in zip(recorrido[:-1], recorrido[1:]):
+        base = 0.62 if abs(ax - (xc - 0.1)) < 1e-6 and abs(bx - (xc - 0.1)) < 1e-6 else 0.35
+        tubo(bm, (ax, ay, 1.02), (bx, by, 1.02), 0.045)
+        n = max(1, int(math.hypot(bx - ax, by - ay) / 1.1))
+        for k in range(n + 1):
+            px, py = ax + (bx - ax) * k / n, ay + (by - ay) * k / n
+            tubo(bm, (px, py, base), (px, py, 1.02), 0.03)
+    objeto("Fachada_Corte_Baranda", malla("Fachada_Corte_Baranda", bm, ["Baranda"]))
+
+    # estructura del techo: dos parantes, vigas y correas de fierro, y la celosia de los costados
+    y_alto, y_bajo, z_alto, z_bajo = 0.0, ys - 0.75, H + 0.95, H + 0.25
+    x0, x1 = -2.25, A / 2 + 0.35
+
+    def z_en(y):
+        return z_bajo + (z_alto - z_bajo) * (y - y_bajo) / (y_alto - y_bajo)
+    bm = bmesh.new()
+    for px in (x0 + 0.25, 2.0):
+        tubo(bm, (px, ys + 0.12, 0.35), (px, ys + 0.12, z_en(ys + 0.12)), 0.055)
+    for px in (x0 + 0.1, -0.1, x1 - 0.1):
+        tubo(bm, (px, y_bajo + 0.05, z_en(y_bajo + 0.05) - 0.06), (px, y_alto, z_alto - 0.06), 0.045, 0, 4)
+    for k in range(6):
+        y = y_bajo + 0.08 + k * (y_alto - y_bajo - 0.16) / 5
+        tubo(bm, (x0, y, z_en(y) - 0.05), (x1, y, z_en(y) - 0.05), 0.035, 0, 4)
+    for px in (x0 + 0.1, x1 - 0.1):
+        tubo(bm, (px, y_bajo + 0.05, z_en(y_bajo + 0.05) - 0.5), (px, y_alto, z_alto - 0.5), 0.02, 0, 4)
+        for k in range(15):
+            y = y_bajo + 0.05 + k * (y_alto - y_bajo - 0.05) / 14
+            tubo(bm, (px, y, z_en(y) - 0.5), (px, y, z_en(y) - 0.07), 0.012, 0, 4)
+    objeto("Fachada_Corte_Estructura", malla("Fachada_Corte_Estructura", bm, ["Reja"]))
+    techo_calamina("Fachada_Corte_Techo", x0 - 0.1, x1 + 0.1, y_alto, y_bajo, z_alto, z_bajo)
+
+    bm = bmesh.new()                       # fierros de construccion que asoman sobre la entrada
+    for k in range(14):
+        px = -1.7 + k * 0.34
+        tubo(bm, (px, -0.1, H + 0.05), (px + 0.12, -0.55 - (k % 3) * 0.12, H + 0.2 + (k % 4) * 0.05), 0.008, 0, 4)
+    objeto("Fierros_Balcon", malla("Fierros_Balcon", bm, ["Baranda"]))
+
+    def maceta(nombre, mx, my):
+        bm = bmesh.new()
+        for z0, r0, z1, r1 in ((0.0, 0.14, 0.3, 0.22), (0.3, 0.24, 0.35, 0.24)):
+            aros = [[bm.verts.new((mx + r * math.cos(k * 0.524), my + r * math.sin(k * 0.524), z)) for k in range(12)]
+                    for z, r in ((z0, r0), (z1, r1))]
+            for k in range(12):
+                bm.faces.new((aros[0][k], aros[0][(k + 1) % 12], aros[1][(k + 1) % 12], aros[1][k]))
+            bm.faces.new(aros[1])
+        objeto(nombre, malla(nombre, bm, ["Maceta"]))
+    maceta("Maceta_Balcon_1", xc - 0.5, -2.7)
+    maceta("Maceta_Balcon_2", -1.8, -0.4)
+
+
+def jardin(fd, zb):
+    """lo que se ve afuera (foto 27 y vistas del balcon): el caminito de concreto con gradas, pasto a un lado,
+    tierra al otro, arbustos con flores y arboles grandes de copa tupida"""
+    import random
+    azar = random.Random(5)
+    yp = -fd - 8.5                 # donde termina la plaza de losas
+    bloque("Suelo_Tierra", -34.0, -fd - 46.0, zb - 0.45, 34.0, -fd - 7.4, zb - 0.06, "Tierra")
+    bloque("Pasto_Patio", -33.0, -fd - 45.0, zb - 0.4, -5.2, yp, zb - 0.025, "Cesped")
+    bloque("Pasto_Patio_2", -0.9, -fd - 21.0, zb - 0.4, 12.0, -fd - 7.5, zb - 0.045, "Cesped")
+    # caminito de concreto que sale de la plaza, con sus sardineles y unas gradas
+    bloque("Camino_Patio", -4.7, -fd - 44.0, zb - 0.3, -1.5, -fd - 7.4, zb + 0.012, "Losetas")
+    for x in (-4.9, -1.5):
+        bloque("Sardinel_%d" % int(-x), x, -fd - 44.0, zb - 0.3, x + 0.2, yp, zb + 0.07, "ConcretoViejo")
+    for k in range(4):
+        y = yp - 3.0 - k * 0.45
+        bloque("Grada_%d" % k, -4.7, y - 0.12, zb, -1.5, y, zb + 0.05, "ConcretoViejo")
+    bloque("Camino_Lateral", -23.0, -fd - 7.4, zb - 0.3, -15.0, 18.0, zb + 0.008, "Losetas")
+    bloque("Camino_Cruce", -33.0, -fd - 33.0, zb - 0.3, 30.0, -fd - 30.5, zb + 0.004, "Losetas")
+
+    hojas_bm, flores_bm, tronco_bm = bmesh.new(), bmesh.new(), bmesh.new()
+    for bm_ in (hojas_bm, flores_bm):
+        bm_.loops.layers.uv.new()
+
+    def racimo(bm_, p, tam):
+        """un cuadro con la foto de un racimo de hojas, girado al azar"""
+        eje = Vector((azar.uniform(-1, 1), azar.uniform(-1, 1), azar.uniform(-0.45, 0.45))).normalized()
+        otro = eje.orthogonal().normalized()
+        cara = bm_.faces.new([bm_.verts.new(p + (eje * a + otro * b) * tam) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        capa = bm_.loops.layers.uv.active
+        for l, uv in zip(cara.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+            l[capa].uv = uv
+
+    def copa(bm_, c, radio, aplana, cuantos, tam):
+        for _ in range(cuantos):
+            while True:
+                v = Vector((azar.uniform(-1, 1), azar.uniform(-1, 1), azar.uniform(-1, 1)))
+                if 0.12 < v.length <= 1:
+                    break
+            racimo(bm_, Vector(c) + Vector((v.x * radio, v.y * radio, v.z * radio * aplana)), tam * azar.uniform(0.75, 1.25))
+
+    def rama(a, b, g0, g1):
+        a, b = Vector(a), Vector(b)
+        d_ = (b - a).normalized()
+        u = d_.orthogonal().normalized()
+        v = d_.cross(u)
+        aros = [[tronco_bm.verts.new(p + (u * math.cos(k * 1.047) + v * math.sin(k * 1.047)) * g) for k in range(6)]
+                for p, g in ((a, g0), (b, g1))]
+        for k in range(6):
+            tronco_bm.faces.new((aros[0][k], aros[0][(k + 1) % 6], aros[1][(k + 1) % 6], aros[1][k]))
+
+    def arbol(x, y, esc):
+        base = Vector((x, y, zb - 0.2))
+        nudo = base + Vector((azar.uniform(-0.4, 0.4), azar.uniform(-0.4, 0.4), 2.4 * esc))
+        rama(base, nudo, 0.30 * esc, 0.2 * esc)
+        for k in range(5):
+            ang = k * 1.26 + azar.uniform(-0.3, 0.3)
+            fin = nudo + Vector((math.cos(ang) * 2.3 * esc, math.sin(ang) * 2.3 * esc, azar.uniform(1.8, 4.2) * esc))
+            rama(nudo, fin, 0.15 * esc, 0.04)
+            copa(hojas_bm, fin, 2.0 * esc, 0.75, int(180 * esc), 0.3)
+        copa(hojas_bm, nudo + Vector((0, 0, 3.6 * esc)), 2.7 * esc, 0.8, int(300 * esc), 0.32)
+
+    sitios = [(13.5, -6.0, 1.0), (17.5, -13.0, 1.25), (19.5, -22.0, 1.1), (21.0, -29.0, 1.3), (25.0, -7.0, 1.1),
+              (24.0, -18.0, 1.0), (-18.0, -22.0, 0.9), (-19.0, -12.0, 1.2),
+              (-25.0, -21.0, 1.35), (-15.5, -28.0, 1.2), (-27.0, -9.0, 1.1), (-30.0, -31.0, 1.2),
+              (18.0, -39.0, 1.3), (27.0, -35.0, 1.2), (-24.0, -40.0, 1.1), (28.0, 6.0, 1.2),
+              (23.0, 17.0, 1.1), (-29.0, 12.0, 1.25), (22.0, 32.0, 1.2), (-27.0, 30.0, 1.1), (24.0, 48.0, 1.3)]
+    for x, y, esc in sitios:
+        arbol(x, y - (fd - 3.4), esc)
+    # adelfas con flores rosadas, como la de la foto 27
+    for x, y, r in ((6.6, -11.8, 1.25), (8.2, -12.6, 0.9), (11.0, -9.4, 0.8), (-0.1, -23.5, 1.0), (-13.4, -9.2, 0.8),
+                    (13.2, -16.0, 1.0)):
+        for k in range(7):
+            ang = k * 0.9
+            punta = Vector((x + math.cos(ang) * r * 0.7, y + math.sin(ang) * r * 0.7, zb + r * azar.uniform(0.9, 1.6)))
+            rama((x, y, zb - 0.1), punta, 0.035, 0.008)
+            copa(flores_bm, punta, r * 0.45, 0.8, 11, 0.2)
+    for k in range(90):                     # matas bajas al borde del pasto y la tierra
+        x = azar.choice((azar.uniform(-14.0, -5.4), azar.uniform(10.0, 22.0)))
+        y = azar.uniform(-fd - 26.0, -fd - 9.0)
+        if -13.0 < x < -3.0 and -fd - 18.0 < y:
+            continue
+        copa(hojas_bm, (x, y, zb + 0.1), 0.35, 0.6, 7, 0.17)
+    for bm_, nom, mat in ((hojas_bm, "Arboles_Hojas", "Hojas"), (flores_bm, "Arbustos_Flores", "HojasFlor")):
+        me = bpy.data.meshes.new(nom)
+        bm_.to_mesh(me)
+        bm_.free()
+        me.materials.append(material(mat))
+        objeto(nom, me)
+    objeto("Arboles_Troncos", malla("Arboles_Troncos", tronco_bm, ["Tronco"]))
+
+    # al fondo, otra facultad: ladrillo con reticula blanca; y al costado, el pabellon bajo de al lado
+    vecino("Vecino_Frente", -8.0, -fd - 52.0, 26.0, 9.0, zb, 3)
+    vecino("Vecino_Frente_2", 27.0, -fd - 57.0, 20.0, 9.0, zb, 3)
+    vecino("Vecino_Lado", -31.0, 3.0, 12.0, 8.0, zb, 2)
+
+
+def vecino(nombre, cx, y1, ancho, fondo, zb, pisos):
+    """facultad vecina: bloque de ladrillo con franjas y pilastras blancas; su frente mira hacia +Y"""
+    x0, x1, alto = cx - ancho / 2, cx + ancho / 2, 3.4 * pisos
+    bloque(nombre, x0, y1 - fondo, zb - 0.2, x1, y1, zb + alto, "Ladrillo")
+    for k in range(pisos + 1):
+        z = zb + k * 3.4
+        bloque("%s_Franja_%d" % (nombre, k), x0 - 0.1, y1 - fondo - 0.1, z - 0.2, x1 + 0.1, y1 + 0.14, z + 0.3, "BlancoViejo")
+    bm = bmesh.new()
+    n = int(ancho / 3.2)
+    for i in range(n + 1):
+        u = x0 + i * ancho / n
+        caja(bm, u - 0.2, y1, zb, u + 0.2, y1 + 0.2, zb + alto, 0)
+    for k in range(pisos):
+        for i in range(n):
+            u = x0 + (i + 0.5) * ancho / n
+            z = zb + k * 3.4 + 1.45
+            caja(bm, u - 0.9, y1, z, u + 0.9, y1 + 0.04, z + 1.35, 1)
+            for s in (-0.9, -0.3, 0.3, 0.9):
+                caja(bm, u + s - 0.025, y1, z, u + s + 0.025, y1 + 0.07, z + 1.35, 0)
+    # cuerpo de la escalera, saliente, y el tanque de agua
+    caja(bm, cx - 2.0, y1, zb, cx + 2.0, y1 + 1.3, zb + 0.15, 0)
+    for k in range(1, pisos):
+        caja(bm, cx - 2.0, y1, zb + k * 3.4 - 0.1, cx + 2.0, y1 + 1.3, zb + k * 3.4 + 1.0, 2)
+    caja(bm, cx - 0.9, y1 - fondo * 0.6, zb + alto + 0.3, cx + 0.9, y1 - fondo * 0.3, zb + alto + 1.9, 3)
+    objeto(nombre + "_Detalle", malla(nombre + "_Detalle", bm, ["BlancoViejo", "VidrioOscuro", "Ladrillo", "TechoMetal"]))
+
+
 def fachada_exterior(xf, fd, zb, salida):
     """la facultad por fuera como en las fotos 15 y 19 a 22. Lo que tapa la escalera se llama Fachada_Corte_*
     (la vista de corte lo oculta)"""
@@ -1033,21 +1274,21 @@ def fachada_exterior(xf, fd, zb, salida):
     piso = -zb / 2
     techo = H + 0.35
     # paño ciego de ladrillo a la izquierda, con su remate y la gigantografia
-    bloque("Fachada_Corte_Pano", xf - T, yf - 0.04, zb, -2.1, yf - 0.002, techo, "Ladrillo")
-    bloque("Fachada_Corte_Remate", xf - T - 0.05, yf - 0.1, techo - 0.55, -2.1, yf - 0.002, techo + 0.1, "CremaFachada")
+    bloque("Fachada_Corte_Pano", xf - T, yf - 0.04, zb, -A / 2, yf - 0.002, techo, "Ladrillo")
+    bloque("Fachada_Corte_Pano_Bajo", -A / 2, yf - 0.04, zb, -2.1, yf - 0.002, 0.0, "Ladrillo")
+    bloque("Fachada_Corte_Remate", xf - T - 0.05, yf - 0.1, techo - 0.55, -A / 2, yf - 0.002, techo + 0.1, "CremaFachada")
     cartel("Fachada_Corte_Bicentenario", -6.9, -3.6, yf - 0.11, techo - 4.9, techo - 0.35, "CartelBicentenario")
     bloque("Fachada_Corte_Zocalo", xf - T, yf - 0.07, zb, -2.1, yf - 0.04, zb + 0.18, "Ladrillo")
     bloque("Fachada_Corte_Farol_Brazo", -2.9, yf - 0.35, zb + 7.55, -2.84, yf - 0.04, zb + 7.62, "Metal")
     bloque("Fachada_Corte_Farol", -3.0, yf - 0.55, zb + 7.45, -2.74, yf - 0.32, zb + 7.65, "Aluminio")
 
     # los costados de la caja de escalera por fuera tambien son de ladrillo
-    bloque("Fachada_Corte_Pano_Der", 2.15, yf - 0.04, zb, A / 2 + T + 0.035, yf - 0.002, techo, "Ladrillo")
-    bloque("Fachada_Corte_Remate_Der", 2.2, yf - 0.1, techo - 0.55, A / 2 + T + 0.08, yf - 0.002, techo + 0.1, "CremaFachada")
-    bloque("Fachada_Corte_Costado_Der", A / 2 + T + 0.002, yf - 0.04, zb, A / 2 + T + 0.035, -1.3, techo, "Ladrillo")
+    bloque("Fachada_Corte_Pano_Der", 2.15, yf - 0.04, zb, A / 2 + T + 0.035, yf - 0.002, 0.0, "Ladrillo")
+    bloque("Fachada_Corte_Costado_Der", A / 2 + T + 0.002, yf - 0.04, zb, A / 2 + T + 0.035, -1.3, 0.0, "Ladrillo")
     bloque("Fachada_Costado_Izq", xf - T - 0.035, yf - 0.04, zb, xf - T - 0.002, -0.1, techo, "Ladrillo")
 
     # volumen saliente del ingreso
-    ys = yf - 1.15
+    ys = yf - 0.35
     bloque("Fachada_Corte_Pilar_Izq", -2.1, ys, zb, -1.5, yf, zb + 10.0, "Ladrillo")
     bloque("Fachada_Corte_Pilar_Der", 1.05, ys, zb, 2.15, yf, zb + 10.0, "Ladrillo")
     bloque("Fachada_Corte_Medio", -1.1, ys, zb + 3.9, -0.95, yf, zb + 10.0, "Ladrillo")
@@ -1065,36 +1306,21 @@ def fachada_exterior(xf, fd, zb, salida):
                               ("e", -0.95, 1.05, zb + 9.35, zb + 10.0)):
         bloque("Fachada_Corte_Antepecho_" + nom, a, ys + 0.1, z0, b, ys + 0.3, z1, "CremaFachada")
     bloque("Fachada_Corte_Franja_1", -2.2, ys - 0.07, zb + 3.9, 2.22, yf, zb + 4.7, "CremaFachada")
-    bloque("Fachada_Corte_Franja_2", -2.2, ys - 0.07, zb + 10.0, 2.22, yf, zb + 11.25, "CremaFachada")
-    cartel("Fachada_Corte_Cartel_Escuela", -1.75, 1.95, ys - 0.085, zb + 10.08, zb + 11.18, "CartelEscuela")
+    bloque("Fachada_Corte_Franja_2", -2.2, ys - 0.07, zb + 10.0, 2.22, yf, -0.2, "CremaFachada")
+    cartel("Fachada_Corte_Cartel_Escuela", -1.75, 1.95, ys - 0.09, zb + 10.08, zb + 11.18, "CartelEscuela")
     cartel("Fachada_Corte_Horario", 1.3, 1.78, ys - 0.012, zb + 1.35, zb + 2.2, "CartelHorario")
     bloque("Fachada_Corte_Grada", -1.25, ys - 0.45, zb, 1.35, ys, zb + 0.12, "Cemento")
     u0, u1 = salida["x"] - salida["ancho"] / 2, salida["x"] + salida["ancho"] / 2
     puerta_tableros("Fachada_Corte_Puerta_1", u0 - 0.02, ys, 0.9, salida["alto"], zb, -1)
     puerta_tableros("Fachada_Corte_Puerta_2", u1 + 0.02, ys, 0.9, salida["alto"], zb, -1)
 
-    # terraza sobre el ingreso: baranda y techo de calamina
-    bm = bmesh.new()
-    zt = zb + 11.25
-    for k in range(15):
-        u = -2.15 + k * 4.3 / 14
-        caja(bm, u - 0.015, ys - 0.03, zt, u + 0.015, ys, zt + 0.95)
-    for z in (zt + 0.5, zt + 0.95):
-        caja(bm, -2.17, ys - 0.04, z - 0.025, 2.17, ys + 0.01, z + 0.025)
-    for x in (-2.15, 2.15):
-        caja(bm, x - 0.04, ys - 0.04, zt, x + 0.04, ys + 0.04, H + 1.15)
-    objeto("Fachada_Corte_Baranda", malla("Fachada_Corte_Baranda", bm, ["Metal"]))
-    bm = bmesh.new()
-    ventana_fachada(bm, -1.9, -0.2, yf - 0.03, zt + 0.15, zt + 2.6, 3, 10)
-    ventana_fachada(bm, 0.3, 1.9, yf - 0.03, zt + 1.0, zt + 2.6, 2, 0)
-    objeto("Fachada_Corte_Terraza", malla("Fachada_Corte_Terraza", bm, ["VidrioOscuro", "Aluminio", "Metal"]))
-    bloque("Fachada_Corte_Muro_Terraza", -2.1, yf - 0.03, zt, 2.2, yf - 0.002, techo + 0.1, "CremaFachada")
-    techo_calamina("Fachada_Corte_Techo", -2.35, 2.35, yf, ys - 0.55, H + 1.75, H + 1.1)
+    balcon(ys, yf, fd, zb)
 
     # ala derecha, retirada: ladrillo, franjas, ventanas, toldo y mesas (foto 21)
     ya, x0, x1 = -1.3, A / 2 + T, A / 2 + F + T
     bloque("Ala_Muro", x0, ya, zb, x1, ya + 0.2, techo, "Ladrillo")
     bloque("Ala_Costado", x1 - 0.2, ya, zb, x1, 0.1, techo, "Ladrillo")
+    bloque("Ala_Costado_Balcon", x0, ya + 0.2, zb, x0 + 0.2, -0.1, techo - 0.15, "Ladrillo")
     bloque("Ala_Techo", x0, ya, techo - 0.15, x1, -0.1, techo, "Cemento")
     for z0 in (zb + piso - 0.75, zb + 2 * piso - 0.75, techo - 0.55):
         bloque("Ala_Franja_%d" % int((z0 - zb) * 10), x0, ya - 0.08, z0, x1 + 0.05, ya, z0 + 0.8 if z0 < techo - 1 else techo + 0.1, "CremaFachada")
@@ -1121,47 +1347,7 @@ def fachada_exterior(xf, fd, zb, salida):
             caja(bm, cx + u - 0.04, ya - 1.29, zb, cx + u + 0.04, ya - 1.21, zb + 0.74)
     objeto("Ala_Mesas", malla("Ala_Mesas", bm, ["MaderaMesa"]))
 
-    # arboles y arbustos a los costados del patio (foto 15 y 21)
-    import random
-    azar = random.Random(5)
-    hojas_bm, tronco_bm, flores_bm = bmesh.new(), bmesh.new(), bmesh.new()
-
-    def follaje(bm_, cx, cy, cz, radio, cantidad, tam):
-        """copa hecha de muchas hojas sueltas: se ve calada, como los arboles de las fotos"""
-        for _ in range(cantidad):
-            while True:
-                u, v, w = azar.uniform(-1, 1), azar.uniform(-1, 1), azar.uniform(-1, 1)
-                if u * u + v * v + w * w <= 1:
-                    break
-            px, py, pz = cx + u * radio, cy + v * radio, cz + w * radio * 0.65
-            a, b = azar.uniform(0, 6.28), azar.uniform(-0.9, 0.9)
-            ex = (math.cos(a) * tam, math.sin(a) * tam, 0)
-            ey = (-math.sin(a) * math.sin(b) * tam * 0.55, math.cos(a) * math.sin(b) * tam * 0.55, math.cos(b) * tam * 0.55)
-            bm_.faces.new([bm_.verts.new((px + sx * ex[0] + sy * ey[0], py + sx * ex[1] + sy * ey[1], pz + sx * ex[2] + sy * ey[2]))
-                           for sx, sy in ((-1, 0), (0, -1), (1, 0), (0, 1))])
-
-    def rama(a, b, g0, g1):
-        va = [tronco_bm.verts.new((a[0] + g0 * math.cos(k * 1.047), a[1] + g0 * math.sin(k * 1.047), a[2])) for k in range(6)]
-        vb = [tronco_bm.verts.new((b[0] + g1 * math.cos(k * 1.047), b[1] + g1 * math.sin(k * 1.047), b[2])) for k in range(6)]
-        for k in range(6):
-            tronco_bm.faces.new((va[k], va[(k + 1) % 6], vb[(k + 1) % 6], vb[k]))
-
-    for ax, ay in ((14.5, -7.0), (16.5, -17.0), (-17.0, -9.0), (-18.5, -19.0), (13.0, -25.0), (-10.0, -27.0)):
-        base_ = (ax, ay, zb - 0.2)
-        copa = (ax + azar.uniform(-0.5, 0.5), ay + azar.uniform(-0.5, 0.5), zb + 3.0)
-        rama(base_, copa, 0.26, 0.16)
-        for k in range(5):
-            ang = k * 1.26
-            fin = (copa[0] + 1.8 * math.cos(ang), copa[1] + 1.8 * math.sin(ang), zb + 4.6 + azar.uniform(-0.4, 1.0))
-            rama(copa, fin, 0.12, 0.03)
-            follaje(hojas_bm, fin[0], fin[1], fin[2], 1.7, 260, 0.17)
-        follaje(hojas_bm, copa[0], copa[1], zb + 5.8, 2.1, 320, 0.17)
-    for ax, ay in ((10.5, -8.4), (11.6, -8.9), (12.4, -8.0), (-13.0, -8.3), (-12.0, -8.9), (-14.2, -8.0)):
-        follaje(hojas_bm, ax, ay, zb + 0.45, 0.65, 150, 0.09)
-        follaje(flores_bm, ax, ay, zb + 0.75, 0.55, 14, 0.07)
-    objeto("Arboles_Hojas", malla("Arboles_Hojas", hojas_bm, ["Hojas"]))
-    objeto("Arboles_Troncos", malla("Arboles_Troncos", tronco_bm, ["Tronco"]))
-    objeto("Arbustos_Flores", malla("Arbustos_Flores", flores_bm, ["Flor"]))
+    jardin(fd, zb)
 
     # los dos pisos de abajo del pabellon: la caja del edificio, para que el tercero no quede en el aire
     xa, xb = -(A / 2 + F) - T / 2, A / 2 + F + T / 2

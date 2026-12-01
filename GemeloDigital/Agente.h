@@ -39,6 +39,7 @@ public:
     vector<glm::vec3> camino;   // recorrido en 3D: escalera, puerta y lugar en la zona segura
     size_t iCamino;
     float tBloqueado;           // tiempo detenido en la fila
+    bool enSilla;               // en clase, hasta que empieza la emergencia
 
     // metricas
     float distancia;
@@ -69,6 +70,7 @@ public:
         manual = false;
         iCamino = 0;
         tBloqueado = 0;
+        enSilla = false;
         distancia = 0;
         colisiones = 0;
         tEvacuado = -1;
@@ -182,11 +184,12 @@ public:
     // ya dejo el tercer piso (baja o esta a salvo): no cuenta en la grilla de navegacion
     bool fueraDelPiso() { return estado == EVACUADO || estado == BAJANDO; }
 
-    bool tendido() { return herido && !lider; }
+    bool tendido() { return herido && !lider && !enSilla; }
 
     // el modelo de Mixamo mira hacia +z; escala lleva su altura a 1.75 m
     glm::mat4 getModelo(float escala) {
-        glm::mat4 M = glm::translate(glm::mat4(1.0f), pos);
+        // sentado, la cadera baja a la altura del asiento
+        glm::mat4 M = glm::translate(glm::mat4(1.0f), pos - glm::vec3(0, anim ? 0.39f * anim->sentado : 0.0f, 0));
         M = glm::rotate(M, atan2(rumbo.x, rumbo.z), glm::vec3(0, 1, 0));
         if (tendido()) {
             M = glm::translate(M, glm::vec3(0, 0.18f, -0.8f));

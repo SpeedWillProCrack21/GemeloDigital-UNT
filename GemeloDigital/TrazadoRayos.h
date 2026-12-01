@@ -214,6 +214,7 @@ public:
         for (Objeto* o : objetos) {
             // los vidrios dejan pasar la luz y las luminarias son la fuente
             if (!o->visible || o->material->transparente() || o->material->emisivo > 0.0f) continue;
+            if (o->material->nombre.compare(0, 5, "Hojas") == 0) continue;     // follaje calado
             glm::mat4 M = o->getModelo();
             // con textura el color del material es blanco: para el rebote se usa un gris medio
             glm::vec3 col = o->material->texColor ? o->material->color * 0.6f : o->material->color;

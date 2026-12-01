@@ -204,6 +204,11 @@ public:
             { "Ladrillo", "ladrillo", 1.2f, 12.0f, 0.04f },
             { "Mayolica", "mayolica", 1.2f, 64.0f, 0.3f },
             { "GranitoEscalera", "granito_escalera", 0.45f, 48.0f, 0.2f },
+            { "Losetas", "concreto", 2.4f, 12.0f, 0.04f },
+            { "ConcretoViejo", "concreto", 3.7f, 12.0f, 0.04f },
+            { "Tierra", "tierra", 1.6f, 4.0f, 0.0f },
+            { "Cesped", "pasto", 3.5f, 4.0f, 0.0f },
+            { "Tronco", "corteza", 0.7f, 6.0f, 0.02f },
         };
         for (const Acabado& a : acabados) {
             Material* m = crearMaterial(a.textura, a.metros);
@@ -226,6 +231,25 @@ public:
             if (!original) continue;
             original->texColor = Textura::cargar(string("recursos/texturas/") + c[1] + ".jpg", true);
             original->color = glm::vec3(1.0f);
+        }
+
+        // copas y arbustos: cuadros con la foto de un racimo de hojas, calados por su transparencia
+        const char* follajes[][2] = { { "Hojas", "hojas" }, { "HojasFlor", "hojas_flor" } };
+        for (auto& f : follajes) {
+            Material* hoja = edificio.buscarMaterial(f[0]);
+            if (!hoja) continue;
+            hoja->texColor = Textura::cargar(string("recursos/texturas/") + f[1] + ".png", true);
+            hoja->color = glm::vec3(1.0f);
+            hoja->especular = 0.02f;
+        }
+        for (Objeto* o : objetos)
+            if (o->material->nombre.compare(0, 5, "Hojas") == 0) o->obstaculo = false;
+
+        // afuera la luz es fuerte: el suelo se apaga un poco para que no se vea lavado
+        for (Objeto* o : objetos) {
+            if (o->material->nombre == "Tierra") o->material->color = glm::vec3(0.62f, 0.62f, 0.63f);
+            if (o->material->nombre == "Losetas" || o->material->nombre == "ConcretoViejo") o->material->color = glm::vec3(0.74f);
+            if (o->material->nombre == "Cesped") o->material->color = glm::vec3(0.85f);
         }
 
         matBarrera = new Material("barrera", glm::vec3(0.8f, 0.2f, 0.15f));
@@ -358,7 +382,9 @@ public:
 
     void dibujarSombra(Shader& sh) {
         for (Objeto* o : objetos)
-            if (!o->techo && !o->material->transparente()) o->dibujar(sh, false);
+            // las hojas no entran al mapa de sombras: sin su transparencia darian sombras cuadradas
+            if (!o->techo && !o->material->transparente() && o->material->nombre.compare(0, 5, "Hojas") != 0)
+                o->dibujar(sh, false);
     }
 
     void liberar() {

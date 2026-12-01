@@ -335,9 +335,11 @@ void main() {
 
     // lo que esta fuera del edificio (patio, fachada y costados) recibe la luz del cielo, que el apagon no quita
     bool alAire = posMundo.z > 3.56 || abs(posMundo.x) > 12.13 || posMundo.z < -57.12
-               || (posMundo.x < -8.75 && posMundo.z > 0.09) || (posMundo.x > 3.22 && posMundo.z > 0.12);
+               || (posMundo.x < -8.75 && posMundo.z > 0.09)
+               || (posMundo.x > -2.1 && posMundo.x < 3.22 && posMundo.z > 0.11 && posMundo.y > -0.2)
+               || (posMundo.x > 3.22 && posMundo.z > 0.12);
     if (alAire)
-        c += base * vec3(0.52, 0.55, 0.60) * (0.65 + 0.35 * max(N.y, 0.0)) * (factorNormal < 0.5 ? 1.25 : 0.75);
+        c += base * vec3(0.46, 0.48, 0.51) * (0.65 + 0.35 * max(N.y, 0.0)) * (factorNormal < 0.5 ? 1.25 : 0.75);
 
     if (material.usaEmisiva) c += texture(texEmisiva, uv).rgb * 1.5;
     c += base * material.emisivo;

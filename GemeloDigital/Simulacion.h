@@ -248,6 +248,20 @@ private:
         a->tEstado += dt;
         if (a->estado == EVACUADO) return;
         if (a->estado == BAJANDO) { bajar(a, dt); return; }
+        if (a->enSilla) {
+            if (!escenario) return;                         // en clase, quietos en su sitio
+            if (a->tEstado < 0.6f + (a->id % 6) * 0.35f) return;     // cada uno tarda distinto en reaccionar
+            a->enSilla = false;                             // se levanta
+            a->tEstado = 0;
+        }
+        // recien parado: sale de entre las carpetas hacia el pasillo libre mas cercano
+        if (a->estado == ADVERTIR && !nav.libre(a->pos)) {
+            glm::vec3 d = nav.centro(nav.libreCercana(a->pos)) - a->pos;
+            float l = glm::length(d);
+            if (l > 0.01f) a->pos += d / l * min(l, 0.7f * dt);
+            if (a->tEstado > 0.5f) a->tEstado = 0.5f;
+            return;
+        }
 
         float factor = escenario ? escenario->factorVelocidad(a->pos) : 1.0f;
         int k = idxDensidad(a->pos);
@@ -431,6 +445,23 @@ public:
         reiniciar(n);
     }
 
+    // asientos: cada carpeta o silla de aula y laboratorio (el origen de su malla es el asiento y mira a -z)
+    vector<pair<glm::vec3, glm::vec3>> asientos() {
+        vector<pair<glm::vec3, glm::vec3>> v;
+        for (Objeto* o : escena.objetos) {
+            bool silla = o->nombre.compare(0, 8, "Carpeta_") == 0
+                         || (o->nombre.compare(0, 6, "Silla_") == 0 && o->nombre.find("Laboratorio") != string::npos
+                             && o->nombre.find("Profesor") == string::npos);
+            if (!silla) continue;
+            glm::mat4 M = o->getModelo();
+            glm::vec3 p(M[3]);
+            p.y = 0;
+            if (!v.empty() && glm::length(v.back().first - p) < 0.2f) continue;     // una pieza por material
+            v.push_back(make_pair(p, glm::normalize(glm::vec3(M * glm::vec4(0, 0, -1, 0)))));
+        }
+        return v;
+    }
+
     void reiniciar(int n) {
         terminarEscenario();
         for (Agente* a : agentes) { delete a->anim; delete a; }
@@ -451,6 +482,14 @@ public:
                 a->anim->poner(avatares[a->avatar]->reposo, i * 0.37f);
             }
             agentes.push_back(a);
+        }
+        vector<pair<glm::vec3, glm::vec3>> sitios = asientos();
+        for (int i = 0; i < n && (int)sitios.size() >= n; i++) {
+            const pair<glm::vec3, glm::vec3>& s = sitios[i * sitios.size() / n];    // repartidos en todas las aulas
+            agentes[i]->pos = s.first;
+            agentes[i]->rumbo = s.second;
+            agentes[i]->enSilla = true;
+            if (agentes[i]->anim) agentes[i]->anim->sentado = 1.0f;
         }
         if (n > 0) {
             agentes[0]->brigadista = true;
@@ -479,6 +518,10 @@ public:
         e->mapaCambio = false;
 
         for (Agente* a : agentes) {
+            if (a->herido && a->enSilla) {                  // al herido lo tumba la emergencia
+                a->enSilla = false;
+                a->pos = nav.centro(nav.libreCercana(a->pos));
+            }
             if (a->fueraDelPiso() || a->herido) continue;
             a->manual = false;
             a->ruta.clear();
@@ -532,6 +575,7 @@ public:
 
     void moverAgente(Agente* a, glm::vec3 destino) {
         a->manual = true;
+        a->enSilla = false;
         a->destinoManual = destino;
         a->cambiarEstado(EXPLORAR);
         a->ponerRuta(nav.buscar(a->pos, destino), nav.version);
@@ -618,6 +662,9 @@ public:
                 an->carrera += (objetivo - an->carrera) * min(1.0f, 4.0f * dt);
                 ritmo = an->pasoPara(v);
             }
+            // se sienta o se levanta de a pocos
+            an->sentado += ((a->enSilla ? 1.0f : 0.0f) - an->sentado) * min(1.0f, 3.5f * dt);
+            if (a->enSilla) { c = av->reposo; an->poner(c, a->id * 0.7f); }
             an->ritmo = ritmo;
             an->avanzar(dt, pausa ? 0.0f : ritmo);
             a->anim->calcular();

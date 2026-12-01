@@ -100,8 +100,6 @@ public:
     void emitir(Particulas& part, float dt) { part.emitirFuego(origen, radio, dt); }
 
     void dibujar(Shader& sh, Malla* cubo, Lineas& lin) {
-        // piso quemado
-        caja(sh, cubo, origen + glm::vec3(0, 0.012f, 0), glm::vec3(radio * 1.7f, 0.02f, radio * 1.7f), glm::vec3(0.02f), 0.6f);
         lin.circulo(origen + glm::vec3(0, 0.04f, 0), radio, glm::vec3(1, 0.3f, 0));
     }
 
@@ -214,15 +212,10 @@ public:
     }
 
     void aplicar(Navegacion& nav) {
-        glm::vec3 c = carrito();
-        nav.bloquearCaja(c - glm::vec3(0.6f, 0, 0.35f), c + glm::vec3(0.6f, 0, 0.35f));
         if (puertaCerrada) nav.bloquearCaja(puerta - glm::vec3(1.3f, 0, 0.5f), puerta + glm::vec3(1.3f, 0, 0.5f));
     }
 
     void piezas(Shader& sh, Malla* cubo) {
-        glm::vec3 c = carrito();
-        caja(sh, cubo, c + glm::vec3(0, 0.55f, 0), glm::vec3(1.0f, 0.7f, 0.5f), glm::vec3(0.75f, 0.6f, 0.1f));
-        caja(sh, cubo, c + glm::vec3(0, 0.12f, 0), glm::vec3(0.9f, 0.1f, 0.45f), glm::vec3(0.1f));
         if (puertaCerrada)
             caja(sh, cubo, puerta + glm::vec3(0, 1.0f, 0), glm::vec3(2.4f, 2.0f, 0.12f), glm::vec3(0.45f, 0.24f, 0.1f));
     }

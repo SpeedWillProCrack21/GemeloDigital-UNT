@@ -68,13 +68,13 @@ def suelo(r, x, y, altura=0.0):
 
 
 # ---------------- mallas por material ----------------
-COLORES = {
-    "Tierra": (0.46, 0.35, 0.23), "Campus": (0.62, 0.55, 0.36), "Cesped": (0.24, 0.50, 0.20),
-    "Losa": (0.50, 0.46, 0.43), "Camino": (0.84, 0.77, 0.64), "Pista": (0.76, 0.30, 0.17), "Agua": (0.25, 0.62, 0.68),
-    "Ladrillo": (0.55, 0.19, 0.11), "Crema": (0.66, 0.55, 0.40), "Techo": (0.83, 0.75, 0.63), "Franja": (0.86, 0.79, 0.66),
-    "Ventana": (0.08, 0.09, 0.12), "VentanaClara": (0.93, 0.87, 0.68), "Casa": (0.80, 0.68, 0.53),
-    "Copa1": (0.36, 0.55, 0.22), "Copa2": (0.27, 0.46, 0.22), "Copa3": (0.50, 0.58, 0.24), "Tronco": (0.28, 0.15, 0.07),
-    "Letrero": (0.95, 0.95, 0.93), "Texto": (0.07, 0.10, 0.22), "Vidrio": (0.55, 0.70, 0.78), "Portico": (0.85, 0.73, 0.55),
+COLORES = {     # tonos apagados, parecidos a los de las fotos
+    "Tierra": (0.43, 0.37, 0.30), "Campus": (0.50, 0.44, 0.34), "Cesped": (0.30, 0.36, 0.22),
+    "Losa": (0.45, 0.43, 0.41), "Camino": (0.68, 0.66, 0.61), "Pista": (0.56, 0.31, 0.23), "Agua": (0.28, 0.46, 0.50),
+    "Ladrillo": (0.50, 0.21, 0.19), "Crema": (0.62, 0.56, 0.45), "Techo": (0.66, 0.63, 0.57), "Franja": (0.74, 0.71, 0.62),
+    "Ventana": (0.14, 0.17, 0.20), "VentanaClara": (0.62, 0.64, 0.62), "Casa": (0.62, 0.56, 0.49),
+    "Copa1": (0.23, 0.31, 0.17), "Copa2": (0.18, 0.27, 0.17), "Copa3": (0.29, 0.34, 0.19), "Tronco": (0.25, 0.18, 0.12),
+    "Letrero": (0.86, 0.86, 0.83), "Texto": (0.07, 0.10, 0.22), "Vidrio": (0.40, 0.50, 0.56), "Portico": (0.70, 0.62, 0.50),
 }
 MALLAS = {n: bmesh.new() for n in COLORES}
 
@@ -165,11 +165,16 @@ def arbol(p, escala=1.0):
     fi = (1 + 5 ** 0.5) / 2
     V = [Vector(v).normalized() * r for v in ((-1, fi, 0), (1, fi, 0), (-1, -fi, 0), (1, -fi, 0), (0, -1, fi), (0, 1, fi),
                                               (0, -1, -fi), (0, 1, -fi), (fi, 0, -1), (fi, 0, 1), (-fi, 0, -1), (-fi, 0, 1))]
-    c = Vector((p.x, p.y, alto + r * 0.7))
+    for _ in range(4):
+        c = Vector((p.x + azar.uniform(-0.55, 0.55) * r, p.y + azar.uniform(-0.55, 0.55) * r, alto + r * azar.uniform(0.4, 1.15)))
+        bola(mat, c, [v * azar.uniform(0.45, 0.8) for v in V])
+
+
+def bola(mat, c, V):
     for t in ((0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
               (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
               (8, 6, 7), (9, 8, 1)):
-        cara(mat, [c + V[i] for i in t])
+        cara(mat, [c + V[i] + Vector((azar.uniform(-0.3, 0.3), azar.uniform(-0.3, 0.3), azar.uniform(-0.3, 0.3))) for i in t])
 
 
 def camino(pts, ancho, z):
@@ -218,7 +223,7 @@ if ENTORNO:
     def hueco(p):
         q = al_pabellon(p)
         # la huella del pabellon, su patio y un margen
-        return (-24.0 < q.x < 26.0 and -34.0 < q.y < 64.0)
+        return (-38.0 < q.x < 38.0 and -66.0 < q.y < 64.0)
 
 # ---------------- el campus ----------------
 terreno = [suelo(r, x, y) for r, x, y in P.TERRENO]

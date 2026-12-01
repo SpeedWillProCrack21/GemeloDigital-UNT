@@ -33,12 +33,17 @@ public:
             if (tipo == "camara") ss >> ojo.x >> ojo.y >> ojo.z >> mira.x >> mira.y >> mira.z;
         }
         for (Objeto* o : objetos) o->material->especular = 0.03f;
-        // los muros de ladrillo del campus usan la misma textura de las fotos
-        Material* ladrillo = modelo.buscarMaterial("Ladrillo");
-        if (ladrillo) {
-            ladrillo->texColor = Textura::cargar("recursos/texturas/ladrillo_diff.jpg", true);
-            ladrillo->color = glm::vec3(1.0f);
-            ladrillo->triplanar = 1.2f;
+        // las superficies del campus usan las mismas texturas sacadas de las fotos (o hechas a su tono)
+        struct Acabado { const char *material, *textura; float metros; };
+        const Acabado acabados[] = { { "Ladrillo", "ladrillo", 1.2f }, { "Campus", "tierra", 5.0f }, { "Tierra", "tierra", 7.0f },
+                                     { "Cesped", "pasto", 7.0f }, { "Camino", "concreto", 3.0f }, { "Losa", "concreto", 5.0f } };
+        for (const Acabado& a : acabados) {
+            Material* m = modelo.buscarMaterial(a.material);
+            if (!m) continue;
+            m->texColor = Textura::cargar(string("recursos/texturas/") + a.textura + "_diff.jpg", true);
+            string n = a.material;
+            m->color = glm::vec3(n == "Losa" ? 0.45f : n == "Campus" || n == "Tierra" ? 0.6f : n == "Camino" ? 0.72f : 0.85f);
+            m->triplanar = a.metros;
         }
         cout << "Campus: " << objetos.size() << " mallas, " << modelo.triangulos << " triangulos (F8 para verlo)" << endl;
         return true;
