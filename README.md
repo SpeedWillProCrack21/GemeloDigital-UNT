@@ -39,6 +39,11 @@ Para probar: `--orden "Dame el estado"` (se puede repetir).
 | Voz hablada y tiempos de cada visema | voz en español de Windows | `voz/voz.ps1` |
 | Mover los labios con el audio | motor propio | `Voz.h`, `Habla.h` |
 
+**Hablar con un integrante.** Di su nombre al comienzo (Alonso, Fernando, Sanguinetti o Charlie): «Charlie,
+¿dónde estás?», «Fernando, ve al pasillo». Responde con voz, labios y gestos, y la cámara se pone frente a su cara
+(la tecla `1` vuelve a la libre). Sin nombre, sigue respondiendo el último. Las preguntas libres las contesta
+Gemini usando los datos reales de la escena.
+
 El audio se envía a Google solo al pulsar F9 y la grabación se borra después; `registro_stt.csv` guarda la
 transcripción y los tiempos. Pidan consentimiento a quien pruebe y borren el registro cuando ya no haga falta. Sin
 Internet o sin clave, siguen las órdenes escritas (ENTER) y los controles.

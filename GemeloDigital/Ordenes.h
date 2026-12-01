@@ -140,6 +140,37 @@ private:
         return true;
     }
 
+    // los cuatro integrantes son los primeros agentes; 'pos' devuelve donde aparece su nombre en la frase
+    int nombrado(const string& t, size_t& pos, int excepto = -1) {
+        const char* alias[4][4] = { { "alonso", "alonzo", "", "" }, { "fernando", "fer", "", "" },
+                                    { "sanguinetti", "sanguineti", "jean", "yan" }, { "charlie", "charly", "charli", "chary" } };
+        string con = " " + t + " ";
+        int quien = -1;
+        pos = string::npos;
+        // el orden de los avatares lo da la simulacion: se busca cada alias en el nombre del agente
+        for (int g = 0; g < 4; g++)
+            for (int k = 0; k < 4; k++) {
+                if (!alias[g][k][0]) continue;
+                size_t p = con.find(string(" ") + alias[g][k] + " ");
+                if (p == string::npos || p >= pos) continue;
+                for (int i = 0; i < 4 && i < (int)sim.agentes.size(); i++)
+                    if (i != excepto && normalizar(sim.agentes[i]->nombre).find(alias[g][0]) != string::npos) { quien = i; pos = p; }
+            }
+        return quien;
+    }
+
+    // respuestas sencillas sin Internet para preguntas que no son una orden
+    string charlaLocal(const string& t, Agente* yo) {
+        string soy = yo->brigadista ? "Alonso, el brigadista" : yo->nombre;
+        if (tiene(t, "como te llamas|quien eres|tu nombre|presentate")) return "Soy " + soy + ", del grupo del gemelo digital.";
+        if (tiene(t, "como estas|estas bien|tienes miedo|como te sientes"))
+            return yo->herido ? "Me cai y estoy herido, necesito ayuda." : (sim.escenario ? "Estoy asustado, pero sigo las rutas de evacuacion." : "Estoy bien, atento a la clase.");
+        if (tiene(t, "que haces|que estas haciendo"))
+            return yo->enSilla ? "Estoy sentado en clase, tomando apuntes." : "Estoy en " + dondeEsta(yo) + ", en estado " + yo->nombreEstado() + ".";
+        if (tiene(t, "hola|buenos dias|buenas")) return "Hola, soy " + soy + ". Dime que necesitas.";
+        return "";
+    }
+
     // ejecuta una orden ya validada y devuelve la respuesta. ok = false si se rechaza
     string ejecutar(const Orden& o, Agente* yo, bool& ok) {
         const string& t = o.texto;
@@ -170,6 +201,9 @@ private:
             else if (tiene(t, "herido|caido"))
                 for (Agente* a : sim.agentes) { if (a->herido && !a->fueraDelPiso()) objetivo = a; }
             else {
+                size_t pn;
+                int k2 = nombrado(t, pn, yo->id);
+                if (k2 >= 0) objetivo = sim.agentes[k2];
                 stringstream ss(t);
                 string w;
                 while (ss >> w)
@@ -280,6 +314,37 @@ public:
 
     Ordenes(Simulacion& s, Escena& e) : sim(s), escena(e), alBloquear(NULL), alSimular(NULL), puntoElegido(NULL) {}
 
+    // datos reales de los cuatro, para que Gemini responda preguntas sin inventar
+    string fichas() {
+        string r;
+        for (int i = 0; i < 4 && i < (int)sim.agentes.size(); i++) {
+            Agente* a = sim.agentes[i];
+            vector<glm::vec3> ruta = a->fueraDelPiso() ? vector<glm::vec3>() : sim.nav.buscar(a->pos, sim.salidas[0]);
+            r += a->nombre + ": esta en " + dondeEsta(a) + ", estado " + (a->enSilla ? "sentado en clase" : a->nombreEstado())
+                 + (a->herido ? ", herido" : "") + (ruta.empty() ? string("") : ", a " + num(Navegacion::longitud(ruta)) + " metros de la escalera") + ". ";
+        }
+        r += "En zona segura " + to_string(sim.contar(EVACUADO)) + ", atrapados " + to_string(sim.contar(ATRAPADO)) + ".";
+        return r;
+    }
+
+    string conNombre(const string& dicho, const string& orden) {
+        size_t pn;
+        int quien = nombrado(normalizar(dicho), pn);
+        if (quien < 0 || pn > 14) return orden;
+        return (quien == 0 ? string("Alonso") : sim.agentes[quien]->nombre) + ", " + orden;
+    }
+
+    // pregunta libre respondida por Gemini con los datos de las fichas: la dice el personaje nombrado
+    string conversar(const string& dicho, const string& respuesta) {
+        size_t pn;
+        int quien = nombrado(normalizar(dicho), pn);
+        if (quien >= 0) sim.seleccionado = sim.agentes[quien];
+        Agente* yo = sim.seleccionado ? sim.seleccionado : sim.agentes[0];
+        ultima = respuesta;
+        cout << "\nUsuario: " << dicho << "\n[intencion: conversar]\n" << yo->nombre << ": " << respuesta << endl;
+        return respuesta;
+    }
+
     // divide la frase en ordenes (", y luego ..."), valida y ejecuta cada una y devuelve la respuesta completa
     string atender(const string& dicho) {
         auto inicio = chrono::steady_clock::now();
@@ -300,12 +365,18 @@ public:
             else if (!lista.empty()) lista.back().texto += " " + q;      // complemento de la orden anterior
         }
 
-        Agente* yo = sim.seleccionado ? sim.seleccionado : sim.agentes[0];     // sin seleccion, el brigadista
+        // responde quien sea nombrado; si no se nombra a nadie, el ultimo con quien se hablo (o el brigadista)
+        size_t pn;
+        int quien = nombrado(t, pn);
+        if (quien >= 0 && pn <= 14) sim.seleccionado = sim.agentes[quien];     // el nombre va al comienzo
+        Agente* yo = sim.seleccionado ? sim.seleccionado : sim.agentes[0];
         string respuesta, intenciones, resultado;
         if (lista.empty()) lista.push_back({ NINGUNA, t });
         for (const Orden& o : lista) {
             bool ok = false;
-            string r = ejecutar(o, yo, ok);
+            string r = o.intencion == NINGUNA ? charlaLocal(o.texto, yo) : string();
+            if (!r.empty()) ok = true;
+            else r = ejecutar(o, yo, ok);
             respuesta += (respuesta.empty() ? "" : " ") + r;
             intenciones += string(intenciones.empty() ? "" : "+") + nombreIntencion(o.intencion);
             resultado += ok ? "ejecutada " : "rechazada ";

@@ -209,10 +209,22 @@ void aplicarGizmo(float signo) {
     rehacerTrazado();                               // y los rayos tienen que verlo donde quedo
 }
 
+// la camara de inspeccion se pone frente a la cara del que habla, para ver sus labios y gestos
+void mirarAlQueHabla(Agente* a) {
+    glm::vec3 cara = a->pos + glm::vec3(0, a->enSilla ? 1.12f : 1.5f, 0);
+    CamaraInspeccion* ins = (CamaraInspeccion*)camIns;
+    ins->enfocar(cara, 0.1f);                         // radio de 1.7 m
+    ins->ubicar(glm::degrees(atan2(a->rumbo.x, a->rumbo.z)) + 18.0f, 82.0f);
+    for (size_t i = 0; i < camaras.size(); i++)
+        if (camaras[i] == camIns) camActual = i;
+}
+
 // la orden (escrita o hablada) se valida y ejecuta, y el avatar responde en voz alta
 void atenderOrden(const string& texto) {
     hablante = sim.seleccionado ? sim.seleccionado->id : 0;
     ultimaRespuesta = ordenes.atender(texto);
+    if (sim.seleccionado) hablante = sim.seleccionado->id;       // pudo nombrar a otro
+    mirarAlQueHabla(sim.agentes[hablante]);
     if (!conVoz) return;
     if (sim.agentes[hablante]->anim) sim.agentes[hablante]->anim->habla.callar();      // los labios arrancan con el audio
     voz.decir(ultimaRespuesta);
@@ -220,7 +232,7 @@ void atenderOrden(const string& texto) {
 
 // lo que se le cuenta a Gemini de la escena para que entienda los lugares
 string resumenEscena() {
-    string r = "ambientes: ";
+    string r = ordenes.fichas() + " Ambientes: ";
     for (Zona& z : escena.zonas) r += z.nombre + ", ";
     r += "ademas pasillo, fondo y escalera (la unica salida). Personas: " + to_string(sim.agentes.size())
          + ". Emergencia activa: " + (sim.escenario ? sim.escenario->nombre : string("ninguna")) + ".";
@@ -263,7 +275,14 @@ void atenderVoz() {
         cout << "\n[voz] Escuche: \"" << r.oido.transcripcion << "\"  ->  orden: \"" << r.oido.orden << "\"  (confianza "
              << r.oido.confianza << ", IA " << (int)r.msIA << " ms)" << endl;
         avisoVoz = "Escuche: " + r.oido.transcripcion;
-        if (r.oido.orden.empty() || r.oido.confianza < 0.55f) {
+        if (r.oido.orden.empty() && !r.oido.charla.empty() && r.oido.confianza >= 0.55f) {
+            resultado = "conversacion";
+            msAccion = chrono::duration<double, milli>(chrono::steady_clock::now() - r.finHabla).count();
+            ultimaRespuesta = ordenes.conversar(r.oido.transcripcion, r.oido.charla);
+            hablante = sim.seleccionado ? sim.seleccionado->id : 0;
+            mirarAlQueHabla(sim.agentes[hablante]);
+            if (conVoz) voz.decir(ultimaRespuesta);
+        } else if (r.oido.orden.empty() || r.oido.confianza < 0.55f) {
             resultado = "rechazada";
             hablante = sim.seleccionado ? sim.seleccionado->id : 0;
             ultimaRespuesta = "No entendi una orden segura. Por favor, repitela.";
@@ -271,7 +290,8 @@ void atenderVoz() {
             if (conVoz) voz.decir(ultimaRespuesta);
         } else {
             msAccion = chrono::duration<double, milli>(chrono::steady_clock::now() - r.finHabla).count();
-            atenderOrden(r.oido.orden);
+            // el nombre que se dijo se conserva aunque Gemini reescriba la orden
+            atenderOrden(ordenes.conNombre(r.oido.transcripcion, r.oido.orden));
         }
     }
     reg << sim.tSim << ",\"" << r.oido.transcripcion << "\",\"" << r.oido.orden << "\"," << r.oido.confianza << "," << r.msTurno

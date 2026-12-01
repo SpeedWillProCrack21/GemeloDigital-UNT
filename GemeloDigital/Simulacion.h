@@ -710,7 +710,8 @@ public:
             agentes[0]->brigadista = true;
             agentes[0]->nombre = avatares.empty() ? "Brigadista" : "Brigadista (" + avatares[0]->nombre + ")";
         }
-        for (int i = 1; i <= 2 && i < n; i++) agentes[i]->tTropiezo = 1.0f + 1.5f * i;     // segundos caminando
+        for (int i = 1; i < 4 && i < n && i < (int)avatares.size(); i++) agentes[i]->nombre = avatares[i]->nombre;
+        for (int i = 5; i <= 6 && i < n; i++) agentes[i]->tTropiezo = 1.0f + 1.5f * (i - 4);     // segundos caminando
         met.reiniciar();
         if (escena.apagon) escena.alternarApagon();
         cout << "Simulacion reiniciada con " << n << " agentes" << endl;

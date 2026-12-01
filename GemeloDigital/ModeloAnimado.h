@@ -471,6 +471,7 @@ public:
     float ritmo;                // ritmo filtrado del clip
     float sentado;              // 0 de pie, 1 sentado en su carpeta escribiendo
     float reloj;
+    float gesto;                // 0 sin gesticular, 1 explicando con las manos mientras habla
 
     Animador(ModeloAnimado* m) {
         modelo = m;
@@ -478,7 +479,7 @@ public:
         t = tPrevio = 0;
         mezcla = 1;
         rapidez = carrera = 0;
-        sentado = reloj = 0;
+        sentado = reloj = gesto = 0;
         ritmo = 1;
         global.resize(m->nombres.size());
         paleta.assign(max(1, m->numHuesos()), glm::mat4(1.0f));
@@ -513,6 +514,7 @@ public:
     void avanzar(float dt, float ritmo = 1.0f) {
         habla.avanzar(dt);
         reloj += dt;
+        gesto += ((habla.hablando() ? 1.0f : 0.0f) - gesto) * min(1.0f, dt * 4.0f);
         if (!actual) return;
         t += dt * ritmo;
         if (actual->bucle) t = fmod(t, actual->duracion);
@@ -536,23 +538,30 @@ public:
             for (int k = 0; k < 2; k++)
                 if (i == modelo->comisura[k]) p.t += modelo->afuera[k] * habla.ancho + modelo->adelante * habla.adelante;
             // sentado: muslos al frente, rodillas dobladas y brazos sobre el tablero (la mano derecha escribe)
-            if (sentado > 0.001f && modelo->padre[i] >= 0) {
+            if ((sentado > 0.001f || gesto > 0.001f) && modelo->padre[i] >= 0) {
                 const string& h = modelo->nombres[i];
                 auto es = [&](const char* fin) { size_t l = strlen(fin); return h.size() >= l && h.compare(h.size() - l, l, fin) == 0; };
-                float x = 0, y = 0;
+                float x = 0, y = 0, gx = 0, gy = 0;
+                // al hablar: la mano derecha acompana, la izquierda apenas, y la cabeza asiente
+                if (es("RightArm")) gx = -22 + 6 * sin(reloj * 2.3f);
+                else if (es("RightForeArm")) { gx = -48 + 20 * sin(reloj * 3.1f); gy = 14 * sin(reloj * 2.0f); }
+                else if (es("LeftForeArm")) gx = -14 + 10 * sin(reloj * 1.7f + 2.0f);
+                else if (es("Head")) { gx = 4 * sin(reloj * 4.2f); gy = 7 * sin(reloj * 1.3f); }
                 if (es("UpLeg")) x = -88;
                 else if (es("LeftLeg") || es("RightLeg")) x = 88;
                 else if (es("LeftArm") || es("RightArm")) x = -28;
                 else if (es("LeftForeArm")) x = -55;
                 else if (es("RightForeArm")) { x = -57 + 3 * sin(reloj * 7.0f); y = 5 * sin(reloj * 4.3f); }
                 else if (es("Neck")) x = 9 + 3 * sin(reloj * 0.7f);
-                if (x != 0) {
+                x = x * sentado + gx * gesto * (1.0f - 0.7f * sentado);
+                y = y * sentado + gy * gesto;
+                if (x != 0 || y != 0) {
                     // el giro se pide en los ejes del modelo y se pasa a los del hueso padre
                     glm::quat qp = glm::quat_cast(glm::mat3(glm::normalize(glm::vec3(global[modelo->padre[i]][0])),
                                                             glm::normalize(glm::vec3(global[modelo->padre[i]][1])),
                                                             glm::normalize(glm::vec3(global[modelo->padre[i]][2]))));
-                    glm::quat q = glm::angleAxis(glm::radians(y * sentado), glm::vec3(0, 1, 0))
-                                * glm::angleAxis(glm::radians(x * sentado), glm::vec3(1, 0, 0));
+                    glm::quat q = glm::angleAxis(glm::radians(y), glm::vec3(0, 1, 0))
+                                * glm::angleAxis(glm::radians(x), glm::vec3(1, 0, 0));
                     p.r = glm::normalize(glm::conjugate(qp) * q * qp * p.r);
                 }
             }

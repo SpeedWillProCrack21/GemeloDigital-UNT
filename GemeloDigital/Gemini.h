@@ -42,7 +42,7 @@ private:
 
 public:
     struct Respuesta {
-        string error, transcripcion, orden;
+        string error, transcripcion, orden, charla;
         float confianza = 0;
     };
 
@@ -105,8 +105,11 @@ public:
             "'donde esta el herido' / 'dime tu posicion', 'evacuen todos', 'bloquea <lugar>', 'apaga las luces', "
             "'enciende las luces', 'activa las luces de emergencia', 'dame el estado', 'compara las rutas', "
             "'simula un incendio cerca de <lugar>', 'simula un sismo', 'repite'. Si el audio no pide nada de esto, es ambiguo, "
-            "peligroso o solo hay ruido, deja orden vacia), y confianza (0 a 1, que tan seguro estas de haber entendido). "
-            "No inventes resultados ni posiciones. Lugares y estado actual de la escena: " + escena;
+            "peligroso o solo hay ruido, deja orden vacia), charla y confianza (0 a 1, que tan seguro estas de haber entendido). "
+            "Si en vez de una orden es una PREGUNTA o un saludo a uno de los personajes (Alonso, Fernando, Sanguinetti o Charlie), "
+            "deja orden vacia y escribe en charla lo que ese personaje contestaria en primera persona, en una o dos frases cortas. "
+            "Para datos del simulador usa SOLO los de abajo y si no estan di que no lo sabes. No inventes resultados ni posiciones. "
+            "Datos actuales de la escena: " + escena;
         string cuerpo = "{\"contents\":[{\"parts\":[{\"text\":\"" + escapar(instrucciones) +
                         "\"},{\"inline_data\":{\"mime_type\":\"audio/wav\",\"data\":\"" + base64(wav.str()) +
                         "\"}}]}],\"generationConfig\":{\"temperature\":0,\"responseMimeType\":\"application/json\"}}";
@@ -133,6 +136,7 @@ public:
             r.error = "la respuesta de Gemini no cumple el formato esperado";
             return r;
         }
+        campo(texto, "charla", r.charla);
         r.confianza = campo(texto, "confianza", conf) ? (float)atof(conf.c_str()) : 0.0f;
         return r;
     }
