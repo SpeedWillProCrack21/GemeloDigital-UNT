@@ -39,6 +39,7 @@ public:
     vector<glm::vec3> camino;   // recorrido en 3D: escalera, puerta y lugar en la zona segura
     size_t iCamino;
     float tBloqueado;           // tiempo detenido en la fila
+    float tTropiezo, caida;     // cuanto camina antes de tropezar; avance de la caida (0 a 1)
     bool enSilla;               // en clase, hasta que empieza la emergencia
 
     // metricas
@@ -71,6 +72,7 @@ public:
         iCamino = 0;
         tBloqueado = 0;
         enSilla = false;
+        tTropiezo = caida = 0;
         distancia = 0;
         colisiones = 0;
         tEvacuado = -1;
@@ -192,8 +194,8 @@ public:
         glm::mat4 M = glm::translate(glm::mat4(1.0f), pos - glm::vec3(0, anim ? 0.39f * anim->sentado : 0.0f, 0));
         M = glm::rotate(M, atan2(rumbo.x, rumbo.z), glm::vec3(0, 1, 0));
         if (tendido()) {
-            M = glm::translate(M, glm::vec3(0, 0.18f, -0.8f));
-            M = glm::rotate(M, glm::radians(-90.0f), glm::vec3(1, 0, 0));
+            M = glm::translate(M, glm::vec3(0, 0.18f * caida, -0.8f * caida));
+            M = glm::rotate(M, glm::radians(-90.0f * caida * caida), glm::vec3(1, 0, 0));
         }
         return glm::scale(M, glm::vec3(escala));
     }

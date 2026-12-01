@@ -111,7 +111,7 @@ private:
     glm::vec3 lugarSeguro(int k) {
         const glm::vec4& z = escena.zonasSeguras[k % escena.zonasSeguras.size()];
         int j = k / escena.zonasSeguras.size();
-        float r = min(z.w, 0.8f * sqrt(j + 0.5f)), ang = j * 2.39996f;
+        float r = min(z.w, 0.64f * sqrt(j + 0.5f)), ang = j * 2.39996f;
         return glm::vec3(z.x + r * cos(ang), z.y, z.z + r * sin(ang));
     }
 
@@ -273,7 +273,28 @@ private:
         for (Agente* h : agentes) if (h->lider == a && !h->fueraDelPiso()) acompania = true;
         a->prisa = (escenario && a->estado != EXPLORAR) ? (acompania || a->herido ? 1.2f : 1.9f) : 1.0f;
 
-        if (a->herido) { actualizarHerido(a, dt, factor); return; }
+        // tropiezo: solo quien ya va caminando hacia la salida
+        if (a->tTropiezo > 0 && a->estado == EVACUAR && glm::length(a->vel) > 0.6f && nav.libre(a->pos)) {
+            a->tTropiezo -= dt;
+            if (a->tTropiezo <= 0) {
+                a->herido = true;
+                a->nombre += " (herido)";
+                a->vel = glm::vec3(0);
+                a->ruta.clear();
+                met.evento(tEscenario, a->nombre + " se tropezo y cayo");
+            }
+        }
+        // el brigadista vuelve si alguien se cae mientras evacuan
+        if (a->brigadista && a->estado == EVACUAR && !a->asistido) {
+            bool lleva = false;
+            for (Agente* h : agentes) if (h->lider == a && !h->fueraDelPiso()) lleva = true;
+            if (!lleva && (a->asistido = heridoSinAyuda(a->pos))) {
+                a->cambiarEstado(AUXILIAR);
+                a->ruta.clear();
+                met.evento(tEscenario, a->nombre + " va a auxiliar a " + a->asistido->nombre);
+            }
+        }
+        if (a->herido) { a->caida = min(1.0f, a->caida + dt / 0.7f); actualizarHerido(a, dt, factor); return; }
 
         switch (a->estado) {
         case EXPLORAR:
@@ -321,6 +342,7 @@ private:
             break;
 
         case EVACUAR:
+            if (a->salida >= 0 && glm::length(a->pos - salidas[a->salida]) < 1.7f) { llegarSalida(a); return; }
             if (a->ruta.empty() || a->versionRuta != nav.version) {
                 if (!planEvacuacion(a)) {
                     a->cambiarEstado(ESPERAR);
@@ -354,6 +376,18 @@ private:
         default: break;
         }
         a->mover(dt, a->siguientePunto(), factor, agentes, nav);
+    }
+
+    // nadie queda metido en una pared o un mueble: vuelve a la celda libre mas cercana
+    void sacarDeParedes(float dt) {
+        for (Agente* a : agentes) {
+            if (a->enSilla || a->fueraDelPiso() || nav.libre(a->pos)) continue;
+            int celda = nav.libreCercana(a->pos);
+            glm::vec3 d = nav.centro(celda) - a->pos;
+            d.y = 0;
+            float l = glm::length(d);
+            if (l > 0.01f) a->pos += d / l * min(l, 1.5f * dt);
+        }
     }
 
     void resolverColisiones() {
@@ -495,7 +529,7 @@ public:
             agentes[0]->brigadista = true;
             agentes[0]->nombre = avatares.empty() ? "Brigadista" : "Brigadista (" + avatares[0]->nombre + ")";
         }
-        for (int i = 1; i <= 2 && i < n; i++) { agentes[i]->herido = true; agentes[i]->nombre = "Herido " + to_string(i); }
+        for (int i = 1; i <= 2 && i < n; i++) agentes[i]->tTropiezo = 1.0f + 1.5f * i;     // segundos caminando
         met.reiniciar();
         if (escena.apagon) escena.alternarApagon();
         cout << "Simulacion reiniciada con " << n << " agentes" << endl;
@@ -622,6 +656,7 @@ public:
         calcularDensidad();
         for (Agente* a : agentes) actualizarAgente(a, dt);
         resolverColisiones();
+        sacarDeParedes(dt);
     }
 
     void exportarMetricas() {

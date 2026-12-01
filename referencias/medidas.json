@@ -39,7 +39,7 @@
     "descanso_intermedio": 1.5,
     "pisos_abajo": 2,
     "_zonas_seguras": "en el patio frente a la salida: x a lo ancho y distancia desde el muro de la salida",
-    "zonas_seguras": [ { "x": -8.0, "distancia": 13.0, "radio": 4.0 }, { "x": 4.0, "distancia": 15.0, "radio": 4.0 } ],
+    "zonas_seguras": [ { "x": -12.0, "distancia": 7.2, "radio": 3.2 }, { "x": -3.4, "distancia": 7.8, "radio": 2.9 }, { "x": 8.0, "distancia": 7.6, "radio": 3.2 } ],
     "_salida_calle": "puerta del primer piso, en el muro del fondo del descanso; posicion provisional hasta tener fotos",
     "salida_calle": { "x": 0.0, "ancho": 1.8, "alto": 2.4 }
   },

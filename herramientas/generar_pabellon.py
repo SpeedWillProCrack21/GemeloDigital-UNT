@@ -436,6 +436,11 @@ def m_mesa_pc(bm):
         caja(bm, x, -0.28, 0.0, x + 0.02, 0.28, 0.72, 1)
     caja(bm, -0.27, 0.12, 0.80, 0.27, 0.16, 1.12, 2)
     caja(bm, -0.04, 0.14, 0.75, 0.04, 0.18, 0.80, 1)
+    caja(bm, -0.22, -0.17, 0.75, 0.14, -0.03, 0.77, 1)       # teclado y sus teclas
+    for f in range(4):
+        for k in range(12):
+            caja(bm, -0.21 + k * 0.029, -0.16 + f * 0.031, 0.77, -0.188 + k * 0.029, -0.138 + f * 0.031, 0.778, 0)
+    caja(bm, 0.21, -0.14, 0.75, 0.27, -0.05, 0.78, 1)        # raton
 
 
 def m_silla(bm):
@@ -567,7 +572,8 @@ def frente_aula(nom, s, xi0, xi1, yi0, yi1, frente, con_tarima):
         t0, t1, yp = yi0, yi0 + prof, yi0 + 0.02
     zt = TAR["alto"] if con_tarima else 0.0
     if con_tarima:
-        bloque("Tarima_" + nom, xi0, t0, 0.0, xi1, t1, zt, "Tarima")
+        # la tarima no llega a la entrada: junto al muro del pasillo el piso es normal
+        bloque("Tarima_" + nom, xi0 + (1.7 if s > 0 else 0.0), t0, 0.0, xi1 - (1.7 if s < 0 else 0.0), t1, zt, "Tarima")
     xm = (xi0 + xi1) / 2
     # pizarra larga y ecran del lado de las ventanas (fotos 64-68)
     bloque("Pizarra_" + nom, xm - 2.2, yp, 0.95, xm + 2.2, yp - adelante * 0.03, 2.15, "Pizarra")
@@ -870,6 +876,12 @@ def escalera():
         z = -k * alto
         barra(bmp, t1[1] - 0.07, xi, z + 0.95, xl, z - n * r + 0.95)
         barra(bmp, t2[0] + 0.07, xl, z - n * r + 0.95, xi, z - alto + 0.95)
+        for y, za, zc in ((t1[1] - 0.07, z, z - n * r), (t2[0] + 0.07, z - alto, z - n * r)):
+            for i in range(9):                       # parantes del pasamanos, de la grada a la madera
+                f = (i + 0.5) / 9
+                x = xi + (xl - xi) * f
+                pz = za + (zc - za) * f
+                caja(bmp, x - 0.015, y - 0.015, pz - 0.05, x + 0.015, y + 0.015, pz + 0.97)
     objeto("Pasamanos", malla("Pasamanos", bmp, ["MaderaEntrada"]))
 
     # descansos de los pisos de abajo; el del primero cubre toda la caja
@@ -879,7 +891,6 @@ def escalera():
         bloque("Descanso_Granito_%d" % (3 - k), x0, -fd, z - 0.2, A / 2, 0.0, z, "GranitoEscalera")
         luminaria("Descanso_Piso%d" % (3 - k), "Luminaria_Descanso_%d" % (3 - k), 0.0, -fd / 2, z + 3.2)
 
-    bloque("Muro_Escalera_Ojo", xl, t1[1], zb, xi, t2[0], 1.0, "Mayolica")
     reja_escalera(xi, -fd + e, t1[1], -e, H)
     bloque("Muro_Escalera_Lado", xf - T, -fd, zb, xf, 0.0, H, "Mayolica")
     bloque("Muro_Descanso_Lado", A / 2, -fd, zb, A / 2 + T, 0.0, 0.0, "Mayolica")
@@ -905,7 +916,7 @@ def escalera():
         bloque("Muro_Escalera_Fondo_" + nom, a, -fd - T, z0, b, -fd, z1, "Mayolica")
     bloque("Letrero_Salida", s["x"] - 0.4, -fd, zd + 0.15, s["x"] + 0.4, -fd + 0.03, zd + 0.45, "Letrero")
     # patio de afuera: losetas de concreto, jardin y las zonas seguras donde se reune la gente
-    bloque("Vereda_Salida", xf - 5.0, -fd - 7.5, zb - 0.2, A / 2 + 10.0, -fd - T, zb, "Losetas")
+    bloque("Vereda_Salida", -18.0, -fd - 11.0, zb - 0.2, A / 2 + 10.0, -fd - T, zb, "Losetas")
     fachada_exterior(xf, fd, zb, s)
     for k, z_seg in enumerate(E["zonas_seguras"]):
         zona_segura(k + 1, z_seg["x"], -fd - z_seg["distancia"], zb, z_seg["radio"])
@@ -1149,17 +1160,27 @@ def jardin(fd, zb):
     tierra al otro, arbustos con flores y arboles grandes de copa tupida"""
     import random
     azar = random.Random(5)
-    yp = -fd - 8.5                 # donde termina la plaza de losas
-    bloque("Suelo_Tierra", -34.0, -fd - 46.0, zb - 0.45, 34.0, -fd - 7.4, zb - 0.06, "Tierra")
+    yp = -fd - 11.0                # donde termina la plaza de losas
+    bloque("Suelo_Tierra", -34.0, -fd - 46.0, zb - 0.45, 34.0, -fd - 10.9, zb - 0.06, "Tierra")
     bloque("Pasto_Patio", -33.0, -fd - 45.0, zb - 0.4, -5.2, yp, zb - 0.025, "Cesped")
-    bloque("Pasto_Patio_2", -0.9, -fd - 21.0, zb - 0.4, 12.0, -fd - 7.5, zb - 0.045, "Cesped")
-    # caminito de concreto que sale de la plaza, con sus sardineles y unas gradas
-    bloque("Camino_Patio", -4.7, -fd - 44.0, zb - 0.3, -1.5, -fd - 7.4, zb + 0.012, "Losetas")
-    for x in (-4.9, -1.5):
-        bloque("Sardinel_%d" % int(-x), x, -fd - 44.0, zb - 0.3, x + 0.2, yp, zb + 0.07, "ConcretoViejo")
-    for k in range(4):
-        y = yp - 3.0 - k * 0.45
-        bloque("Grada_%d" % k, -4.7, y - 0.12, zb, -1.5, y, zb + 0.05, "ConcretoViejo")
+    bloque("Pasto_Patio_2", -0.9, -fd - 21.0, zb - 0.4, 12.0, yp, zb - 0.045, "Cesped")
+    # caminito que sale de la plaza: sube la lomita por una escalera de concreto y sigue arriba
+    sube, huella, ng = 0.16, 0.36, 7
+    y0 = yp - 3.6
+    bloque("Camino_Patio", -4.7, y0, zb - 0.3, -1.5, yp, zb + 0.012, "Losetas")
+    for k in range(ng):
+        bloque("Grada_%d" % k, -4.7, y0 - (k + 1) * huella, zb - 0.3, -1.5, y0 - k * huella, zb + (k + 1) * sube, "ConcretoViejo")
+    ya = y0 - ng * huella
+    alto_l = zb + ng * sube
+    bloque("Camino_Alto", -4.7, -fd - 44.0, zb - 0.3, -1.5, ya, alto_l, "Losetas")
+    bm = bmesh.new()                    # laderas de tierra a los dos lados
+    for borde, fuera in ((-4.7, -7.4), (-1.5, 1.2)):
+        pts = [(borde, y0, zb - 0.05), (borde, ya, alto_l - 0.04), (borde, -fd - 44.0, alto_l - 0.04),
+               (fuera, y0, zb - 0.05), (fuera, ya, zb - 0.05), (fuera, -fd - 44.0, zb - 0.05)]
+        v = [bm.verts.new(p) for p in pts]
+        for cara_ in ((0, 1, 4, 3), (1, 2, 5, 4)):
+            bm.faces.new([v[i] for i in cara_])
+    objeto("Lomita", malla("Lomita", bm, ["Tierra"]))
     bloque("Camino_Lateral", -23.0, -fd - 7.4, zb - 0.3, -15.0, 18.0, zb + 0.008, "Losetas")
     bloque("Camino_Cruce", -33.0, -fd - 33.0, zb - 0.3, 30.0, -fd - 30.5, zb + 0.004, "Losetas")
 
@@ -1210,6 +1231,10 @@ def jardin(fd, zb):
               (-25.0, -21.0, 1.35), (-15.5, -28.0, 1.2), (-27.0, -9.0, 1.1), (-30.0, -31.0, 1.2),
               (18.0, -39.0, 1.3), (27.0, -35.0, 1.2), (-24.0, -40.0, 1.1), (28.0, 6.0, 1.2),
               (23.0, 17.0, 1.1), (-29.0, 12.0, 1.25), (22.0, 32.0, 1.2), (-27.0, 30.0, 1.1), (24.0, 48.0, 1.3)]
+    # arboleda donde antes estaban las zonas seguras: ahi van plantas
+    sitios += [(-9.5, -19.0, 0.9), (-14.0, -17.5, 1.0), (-11.0, -25.0, 1.1), (-17.0, -33.0, 1.0), (-9.0, -34.0, 0.9),
+               (3.5, -19.0, 0.9), (8.0, -18.0, 1.0), (5.5, -24.0, 1.1), (11.0, -21.0, 0.9), (2.5, -35.0, 1.0),
+               (10.0, -33.0, 1.1), (12.5, -28.0, 0.9), (-22.0, -18.0, 1.0), (-14.0, -38.0, 1.0)]
     for x, y, esc in sitios:
         arbol(x, y - (fd - 3.4), esc)
     # adelfas con flores rosadas, como la de la foto 27

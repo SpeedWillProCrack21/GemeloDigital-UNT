@@ -54,7 +54,7 @@ private:
     }
 
     void emergencia(glm::vec3 p) {
-        LuzPuntual* l = new LuzPuntual(p, glm::vec3(1.0f, 0.12f, 0.06f), 1.5f);
+        LuzPuntual* l = new LuzPuntual(p, glm::vec3(1.0f, 0.95f, 0.86f), 1.1f);
         l->deEmergencia = true;
         l->encendida = false;
         luces.push_back(l);
@@ -252,6 +252,10 @@ public:
             if (o->material->nombre == "Cesped") o->material->color = glm::vec3(0.85f);
         }
 
+        // las hojas abiertas de la reja no estrechan el paso a la escalera
+        for (Objeto* o : objetos)
+            if (o->nombre.compare(0, 9, "Reja_Hoja") == 0) o->obstaculo = false;
+
         matBarrera = new Material("barrera", glm::vec3(0.8f, 0.2f, 0.15f));
         propios.push_back(matBarrera);
 
@@ -303,7 +307,7 @@ public:
         // parpadeo de las de emergencia (1 Hz)
         if (apagon)
             for (Luz* l : luces)
-                if (l->deEmergencia) l->intensidad = (fmod(tiempo, 1.0f) < 0.5f) ? 1.6f : 0.7f;
+                if (l->deEmergencia) l->intensidad = 1.1f;
     }
 
     void enviarLuces(Shader& sh) {

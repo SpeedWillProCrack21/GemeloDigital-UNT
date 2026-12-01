@@ -14,7 +14,7 @@
 #include <direct.h>
 
 int ancho = 1280, alto = 720;
-const int NUM_AGENTES = 25;
+const int NUM_AGENTES = 45;
 
 Escena escena;
 Campus campus;                     // exterior de la universidad (F8)
@@ -435,7 +435,7 @@ int main(int argc, char** argv) {
         corte->ubicar(20.0f, 74.0f);
         camBajada = camaras.size();
         camaras.push_back(corte);
-        CamaraOrbital* patio = new CamaraOrbital(glm::vec3(0.5f, -4.6f, 4.0f), 25.0f, "Patio");
+        CamaraOrbital* patio = new CamaraOrbital(glm::vec3(0.0f, -6.0f, 5.0f), 13.0f, "Patio");
         patio->ubicar(16.0f, 92.0f);
         camPatio = camaras.size();
         camaras.push_back(patio);
