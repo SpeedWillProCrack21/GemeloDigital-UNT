@@ -2,6 +2,7 @@
 #define ESCENA_H
 
 #include "Modelo.h"
+#include <cstring>
 #include "Luz.h"
 #include <vector>
 #include <cmath>
@@ -84,6 +85,14 @@ private:
                 glm::vec3 p(0);
                 ss >> n >> p.x >> p.z;
                 salidasDatos.push_back(make_pair(n, p));
+            } else if (tipo == "bajada") {
+                glm::vec3 p;
+                ss >> p.x >> p.y >> p.z;
+                bajada.push_back(p);
+            } else if (tipo == "zona_segura") {
+                glm::vec4 z;
+                ss >> z.x >> z.y >> z.z >> z.w;
+                zonasSeguras.push_back(z);
             } else if (tipo == "luminaria") {
                 string amb;
                 glm::vec3 p;
@@ -134,6 +143,15 @@ public:
     vector<Zona> zonas;
     vector<Puerta> puertas;
     vector<pair<string, glm::vec3>> salidasDatos;
+    vector<glm::vec3> bajada;          // recorrido por la escalera hasta el patio
+    vector<glm::vec4> zonasSeguras;    // centro (x, y, z) y radio
+
+    // la vista de corte quita los muros de la caja de escalera que tapan la bajada
+    void mostrarCorte(bool corte) {
+        for (Objeto* o : objetos)
+            for (const char* n : { "Muro_Escalera_Fondo", "Muro_Escalera_Ojo", "Puerta_Calle", "Marco_Salida", "Letrero_Salida" })
+                if (o->nombre.compare(0, strlen(n), n) == 0) o->visible = !corte;
+    }
     glm::vec3 pasilloMin, pasilloMax;
 
     Escena() {

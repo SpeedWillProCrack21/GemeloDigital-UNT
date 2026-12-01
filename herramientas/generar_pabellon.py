@@ -83,6 +83,9 @@ COLORES = {
     "Texto": ((0.05, 0.05, 0.05, 1), 1.0),
     "Letrero": ((0.05, 0.55, 0.22, 1), 0.5),
     "Bronce": ((0.72, 0.56, 0.24, 1), 0.3),
+    "Cesped": ((0.28, 0.48, 0.22, 1), 0.9),
+    "ZonaSegura": ((0.05, 0.62, 0.25, 1), 0.7),
+    "ZonaSeguraFondo": ((0.72, 0.86, 0.66, 1), 0.8),
     "Guardapolvo": ((0.30, 0.30, 0.31, 1), 0.3),
 }
 
@@ -347,9 +350,10 @@ def marco_puerta(nombre, horizontal, fijo, a, b, alto, tope):
             caja(bm, u0, fijo - fondo / 2, v0, u1, fijo + fondo / 2, v1)
         else:
             caja(bm, fijo - fondo / 2, u0, v0, fijo + fondo / 2, u1, v1)
-    tramo(a - m, a, 0.0, tope + m)
-    tramo(b, b + m, 0.0, tope + m)
-    tramo(a, b, tope, tope + m)
+    meto = 0.004      # la madera asoma dentro del vano: en el mismo plano que el canto del muro se ven rayas
+    tramo(a - m, a + meto, 0.0, tope + m)
+    tramo(b - meto, b + m, 0.0, tope + m)
+    tramo(a + meto, b - meto, tope - meto, tope + m)
     if tope > alto + 0.1:
         tramo(a, b, alto, alto + 0.06, T * 0.7)
     objeto(nombre, malla(nombre, bm, ["Puerta"]))
@@ -366,7 +370,7 @@ def vano_puerta(nombre, horizontal, fijo, ini, c, tipo, lado, ambiente, ancho=No
     hojas(nombre, horizontal, fijo, ini + c, ancho, alto, lado, n_hojas or (PUERTA["hojas"] if grande else 1),
           PUERTA.get("mirilla") if grande else None)
     if grande:
-        panel("Vidrio_Sobreluz_" + nombre, horizontal, fijo, a, b, alto, tope, 0.012, "Vidrio")
+        panel("Vidrio_Sobreluz_" + nombre, horizontal, fijo, a + 0.012, b - 0.012, alto + 0.012, tope - 0.012, 0.012, "Vidrio")
         marco("Sobreluz_Marco_" + nombre, horizontal, fijo, a, b, alto, tope, 2, mat="Puerta")
     marco_puerta("Jambas_" + nombre, horizontal, fijo, a, b, alto, tope)
     px, py = (ini + c, fijo) if horizontal else (fijo, ini + c)
@@ -844,8 +848,11 @@ def escalera():
         bloque("Puerta_Calle_%d" % (d + 2), bis, -fd - T - s["ancho"] / 2, zb, bis - d * 0.05, -fd - T, zd, "Puerta")
     marco("Marco_Salida_Calle", True, -fd - T / 2, u0, u1, zb, zd, 1)
     bloque("Letrero_Salida", s["x"] - 0.4, -fd, zd + 0.15, s["x"] + 0.4, -fd + 0.03, zd + 0.45, "Letrero")
-    # vereda de afuera: la fachada se modela con las fotos
-    bloque("Vereda_Salida", xf - 2.0, -fd - 7.0, zb - 0.2, A / 2 + 4.0, -fd - T, zb, "Vereda")
+    # patio de afuera: vereda, jardin y las zonas seguras donde se reune la gente
+    bloque("Vereda_Salida", xf - 5.0, -fd - 5.0, zb - 0.2, A / 2 + 9.0, -fd - T, zb, "Vereda")
+    bloque("Jardin_Patio", xf - 5.0, -fd - 24.0, zb - 0.22, A / 2 + 9.0, -fd - 5.0, zb - 0.01, "Cesped")
+    for k, z_seg in enumerate(E["zonas_seguras"]):
+        zona_segura(k + 1, z_seg["x"], -fd - z_seg["distancia"], zb, z_seg["radio"])
 
     # el punto de evacuacion es el inicio del tramo que baja
     mx, mz = motor(xi + 0.4, (t1[0] + t1[1]) / 2)
@@ -857,7 +864,9 @@ def escalera():
     y1, y2 = (t1[0] + t1[1]) / 2, (t2[0] + t2[1]) / 2
     for k in range(pisos):
         z = -k * alto
-        punto(xi + 0.4, y1, z)
+        if k > 0:
+            punto(xi + 0.55, y2, z)
+        punto(xi + 0.55, y1, z)
         punto(xi, y1, z)
         punto(xl, y1, z - n * r)
         punto((xf + xl) / 2, y1, z - n * r)
@@ -866,10 +875,43 @@ def escalera():
         punto(xi, y2, z - alto)
     punto(s["x"], -fd / 2, zb)
     punto(s["x"], -fd - 2.0, zb)
+    punto(s["x"], -fd - 5.0, zb)
     mx0, mz0 = motor(xi, 0.0)
     mx1, mz1 = motor(A / 2, -fd)
     datos.append("ambiente Descanso_Escalera paso %.3f %.3f %.3f %.3f" % (mx0, mz0, mx1, mz1))
     return xf, fd
+
+
+def zona_segura(n, x, y, z, radio):
+    """circulo pintado en el piso con su poste y letrero"""
+    nom = "Zona_Segura_%d" % n
+    bm = bmesh.new()
+    lados = 40
+    for r0, r1, alto, mat in ((radio - 0.35, radio, 0.04, 0), (0.0, radio - 0.35, 0.02, 1)):
+        for i in range(lados):
+            a0, a1 = 2 * math.pi * i / lados, 2 * math.pi * (i + 1) / lados
+            pts = [(x + r1 * math.cos(a0), y + r1 * math.sin(a0)), (x + r1 * math.cos(a1), y + r1 * math.sin(a1)),
+                   (x + r0 * math.cos(a1), y + r0 * math.sin(a1)), (x + r0 * math.cos(a0), y + r0 * math.sin(a0))]
+            if r0 == 0.0:
+                pts = pts[:2] + [(x, y)]
+            bm.faces.new([bm.verts.new((px, py, z + alto)) for px, py in pts]).material_index = mat
+    objeto(nom, malla(nom, bm, ["ZonaSegura", "ZonaSeguraFondo"]))
+    yp = y - radio - 0.2
+    bloque(nom + "_Poste", x - 0.05, yp - 0.05, z, x + 0.05, yp + 0.05, z + 1.9, "Metal")
+    bloque(nom + "_Tablero", x - 1.15, yp - 0.04, z + 1.9, x + 1.15, yp + 0.04, z + 2.6, "ZonaSegura")
+    cu = bpy.data.curves.new(nom + "_texto", 'FONT')
+    cu.body, cu.size, cu.align_x, cu.align_y = "ZONA SEGURA", 0.28, 'CENTER', 'CENTER'
+    ob = bpy.data.objects.new(nom + "_texto", cu)
+    bpy.context.scene.collection.objects.link(ob)
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(ob)
+    bm = bmesh.new()
+    for pol in me.polygons:            # el texto mira hacia el edificio (+Y)
+        q = [me.vertices[i].co for i in pol.vertices]
+        bm.faces.new([bm.verts.new((x - v.x, yp + 0.06, z + 2.25 + v.y)) for v in q])
+    objeto(nom + "_Letras", malla(nom + "_Letras", bm, ["Luminaria"]))
+    mx, mz = motor(x, y)
+    datos.append("zona_segura %.3f %.3f %.3f %.3f" % (mx, z, mz, radio - 0.5))
 
 
 def estructura():

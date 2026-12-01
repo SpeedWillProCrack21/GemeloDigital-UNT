@@ -129,6 +129,12 @@ public:
 
     glm::mat4 getVista() { return armarVista(getPosicion(), centro, glm::vec3(0, 1, 0)); }
 
+    // angulos iniciales: alrededor del eje y, y desde el eje y
+    void ubicar(float alrededor, float desdeArriba) {
+        theta = alrededor;
+        phi = desdeArriba;
+    }
+
     void raton(float dx, float dy) {
         theta -= dx * 0.3f;
         phi -= dy * 0.3f;

@@ -110,6 +110,17 @@ Simplificaciones: la BVH solo tiene la geometría fija (las personas no se refle
 salen del mapa de sombras); cada ambiente es una luz puntual, por eso puertas, columnas y vigas no tapan esa luz; el
 fuego no entra en el precálculo; los vidrios no trazan reflejo (se vuelven más opacos en ángulo rasante).
 
+## Bajada y zonas seguras
+Al llegar al inicio de la escalera el agente pasa a "bajando" y recorre en 3D los puntos `bajada` de
+`pabellon_datos.txt` (escalera, puerta y patio) hasta un lugar dentro de una zona segura (`zonas_seguras` en
+`medidas.json`); los lugares se reparten en espiral. Allí queda con la animación de susto mientras dure la amenaza.
+En las métricas, "evacuado" es haber llegado a la zona segura.
+
+**Colisiones.** En el piso: grilla contra muros y muebles, y empuje entre personas. En la bajada: fila (no se atraviesa
+al de adelante), separación sólida entre cuerpos y límite al ancho de la escalera. La cámara libre no tiene colisión.
+
+La tecla `6` muestra la caja de escalera en corte. `--foto-bajada s` guarda esa vista a los s segundos del escenario.
+
 ## Exterior (Ciudad Universitaria)
 `F8` cambia entre el pabellón y el campus (`--campus` para empezar afuera). Lo dibuja `Campus.h` como una escena
 aparte, con la luz del sol; no entra en la navegación, las sombras ni el ray tracing.

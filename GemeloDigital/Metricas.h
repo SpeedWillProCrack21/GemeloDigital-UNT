@@ -55,9 +55,11 @@ public:
             if (a->estado == EVACUADO) { evac++; suma += a->tEvacuado; tMax = max(tMax, a->tEvacuado); }
 
         ofstream fr(base + "_resumen.txt");
+        int bajando = 0;
+        for (Agente* a : agentes) if (a->estado == BAJANDO) bajando++;
         fr << "Escenario: " << escenario << "\nParametros: " << params << "\n"
            << "Tiempo simulado: " << t << " s\n"
-           << "Evacuados: " << evac << " de " << agentes.size() << "\n"
+           << "En zona segura: " << evac << " de " << agentes.size() << " (bajando: " << bajando << ")\n"
            << "Tiempo medio de evacuacion: " << (evac ? suma / evac : 0) << " s\n"
            << "Tiempo total (ultimo evacuado): " << tMax << " s\n"
            << "Colisiones entre agentes: " << colisiones << "\n"

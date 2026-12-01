@@ -6,7 +6,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <string>
 
-enum Estado { EXPLORAR, ADVERTIR, EVACUAR, AUXILIAR, ESPERAR, EVACUADO, ATRAPADO };
+// BAJANDO: va por la escalera hacia la zona segura; EVACUADO: ya esta en ella
+enum Estado { EXPLORAR, ADVERTIR, EVACUAR, AUXILIAR, ESPERAR, EVACUADO, ATRAPADO, BAJANDO };
 
 class Agente {
 public:
@@ -35,6 +36,10 @@ public:
     bool manual;             // orden directa del usuario
     glm::vec3 destinoManual;
 
+    vector<glm::vec3> camino;   // recorrido en 3D: escalera, puerta y lugar en la zona segura
+    size_t iCamino;
+    float tBloqueado;           // tiempo detenido en la fila
+
     // metricas
     float distancia;
     int colisiones;
@@ -62,6 +67,8 @@ public:
         herido = brigadista = false;
         lider = asistido = NULL;
         manual = false;
+        iCamino = 0;
+        tBloqueado = 0;
         distancia = 0;
         colisiones = 0;
         tEvacuado = -1;
@@ -75,7 +82,7 @@ public:
     }
 
     const char* nombreEstado() {
-        const char* n[] = { "explorar", "advertir", "evacuar", "auxiliar", "esperar", "evacuado", "atrapado" };
+        const char* n[] = { "explorar", "advertir", "evacuar", "auxiliar", "esperar", "en zona segura", "atrapado", "bajando" };
         return n[estado];
     }
 
@@ -88,6 +95,7 @@ public:
             case AUXILIAR: return glm::vec3(1.0f, 1.0f, 1.0f);
             case ESPERAR:  return glm::vec3(1.0f, 0.5f, 0.0f);
             case ATRAPADO: return glm::vec3(0.9f, 0.0f, 0.0f);
+            case BAJANDO:  return glm::vec3(0.2f, 0.8f, 0.9f);
             default:       return glm::vec3(0.4f);
         }
     }
@@ -138,7 +146,7 @@ public:
         }
 
         for (Agente* o : otros) {
-            if (o == this || o->estado == EVACUADO) continue;
+            if (o == this || o->fueraDelPiso()) continue;
             glm::vec3 sep = pos - o->pos;
             sep.y = 0;
             float ds = glm::length(sep);
@@ -170,6 +178,9 @@ public:
             if (glm::length(r) > 0.01f) rumbo = glm::normalize(r);
         }
     }
+
+    // ya dejo el tercer piso (baja o esta a salvo): no cuenta en la grilla de navegacion
+    bool fueraDelPiso() { return estado == EVACUADO || estado == BAJANDO; }
 
     bool tendido() { return herido && !lider; }
 

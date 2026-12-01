@@ -25,6 +25,7 @@ private:
     set<pair<int, int>> enContacto;
     vector<float> densidad;   // personas por celda de 1 m x 1 m
     int dnx, dnz;
+    int lugaresDados;         // lugares ya repartidos en las zonas seguras
 
     glm::vec3 puntoAleatorio() {
         uniform_int_distribution<int> r(0, nav.total() - 1);
@@ -50,7 +51,7 @@ private:
     void calcularDensidad() {
         densidad.assign(dnx * dnz, 0);
         for (Agente* a : agentes) {
-            if (a->estado == EVACUADO) continue;
+            if (a->fueraDelPiso()) continue;
             int k = idxDensidad(a->pos);
             if (k >= 0) densidad[k] += 1;
         }
@@ -78,7 +79,7 @@ private:
         Agente* m = NULL;
         float dMin = 1e9f;
         for (Agente* h : agentes) {
-            if (!h->herido || h->lider || h->estado == EVACUADO) continue;
+            if (!h->herido || h->lider || h->fueraDelPiso()) continue;
             bool yaAsignado = false;
             for (Agente* b : agentes) if (b->asistido == h) yaAsignado = true;
             float d = glm::length(h->pos - desde);
@@ -91,7 +92,7 @@ private:
         if (a->brigadista) {
             // entrega a quien traia y, si queda otro herido, vuelve por el
             for (Agente* h : agentes)
-                if (h->lider == a && h->estado != EVACUADO) {
+                if (h->lider == a && !h->fueraDelPiso()) {
                     h->salida = a->salida;
                     llegarSalida(h);
                 }
@@ -103,16 +104,136 @@ private:
                 return;
             }
         }
-        a->cambiarEstado(EVACUADO);
+        empezarBajada(a);
+    }
+
+    // lugares repartidos en espiral dentro de cada zona (angulo aureo), alternando zonas
+    glm::vec3 lugarSeguro(int k) {
+        const glm::vec4& z = escena.zonasSeguras[k % escena.zonasSeguras.size()];
+        int j = k / escena.zonasSeguras.size();
+        float r = min(z.w, 0.8f * sqrt(j + 0.5f)), ang = j * 2.39996f;
+        return glm::vec3(z.x + r * cos(ang), z.y, z.z + r * sin(ang));
+    }
+
+    void empezarBajada(Agente* a) {
         a->tEvacuado = tEscenario;
-        a->vel = glm::vec3(0);
-        met.evento(tEscenario, a->nombre + " evacuado por " + nombresSalidas[a->salida]);
+        if (escena.bajada.empty() || escena.zonasSeguras.empty()) {
+            a->cambiarEstado(EVACUADO);
+            return;
+        }
+        a->cambiarEstado(BAJANDO);
+        a->ruta.clear();
+        a->camino = escena.bajada;
+        glm::vec3 lugar = lugarSeguro(lugaresDados++);
+        a->camino.push_back(lugar);
+        a->iCamino = 0;
+        met.evento(tEscenario, a->nombre + " baja por la escalera (" + nombresSalidas[a->salida] + ")");
+    }
+
+    // recorrido en 3D: avanza en planta hacia el siguiente punto y la altura sigue la pendiente del tramo.
+    // Colisiones: no atraviesa al de adelante (hace fila) y no se sale del ancho de la escalera.
+    void bajar(Agente* a, float dt) {
+        if (a->iCamino >= a->camino.size()) {
+            a->cambiarEstado(EVACUADO);
+            a->tEvacuado = tEscenario;
+            a->vel = glm::vec3(0);
+            a->rumbo = glm::vec3(0, 0, -1);        // quedan mirando al edificio
+            met.evento(tEscenario, a->nombre + " llego a la zona segura");
+            return;
+        }
+        bool ultimo = a->iCamino + 1 == a->camino.size();
+        glm::vec3 destino = a->camino[a->iCamino];
+        glm::vec3 desde = a->iCamino > 0 ? a->camino[a->iCamino - 1] : a->pos;
+        glm::vec3 tramo(destino.x - desde.x, 0, destino.z - desde.z);
+        glm::vec3 lado(0);
+        // el primer punto no tiene tramo anterior: sin carril, todos van a el
+        if (!ultimo && a->iCamino > 0 && glm::length(tramo) > 0.05f) {
+            glm::vec3 t = glm::normalize(tramo);
+            lado = glm::vec3(-t.z, 0, t.x);         // cada uno va por su derecha o su izquierda: dos filas
+            destino += lado * ((a->id % 2) ? 0.27f : -0.27f);
+        }
+        glm::vec3 hacia(destino.x - a->pos.x, 0, destino.z - a->pos.z);
+        float dist = glm::length(hacia);
+        // un punto tambien vale si ya se paso de largo (alguien lo pudo empujar)
+        bool paso_ya = !ultimo && a->iCamino > 0 && glm::length(tramo) > 0.05f
+                       && glm::dot(glm::vec3(a->pos.x - a->camino[a->iCamino].x, 0, a->pos.z - a->camino[a->iCamino].z), tramo) >= 0;
+        if (paso_ya || dist < (ultimo ? 0.12f : a->iCamino == 0 ? 0.55f : 0.3f)) {
+            if (paso_ya) a->pos.y = a->camino[a->iCamino].y;
+            a->iCamino++;
+            return;
+        }
+        glm::vec3 dir = hacia / dist;
+        bool escalones = fabs(destino.y - desde.y) > 0.3f;
+        float rapidez = a->herido ? 0.8f : (escalones ? 1.25f : 1.8f);
+
+        float frena = 1.0f;
+        for (Agente* o : agentes) {
+            if (o == a || o->estado != BAJANDO || fabs(o->pos.y - a->pos.y) > 0.9f) continue;
+            glm::vec3 s(o->pos.x - a->pos.x, 0, o->pos.z - a->pos.z);
+            float l = glm::length(s);
+            if (l > 0.75f || l < 1e-3f || glm::dot(s / l, dir) < 0.5f) continue;
+            // si los dos se tienen enfrente, pasa primero el de menor numero
+            if (glm::dot(-s / l, o->rumbo) > 0.5f && a->id < o->id) continue;
+            if (o->iCamino < a->iCamino) continue;     // no se le cede el paso a quien viene mas atras
+            frena = min(frena, glm::clamp((l - 0.48f) / 0.27f, 0.0f, 1.0f));
+        }
+        if (a->tBloqueado > 3.0f) frena = max(frena, 0.35f);     // no quedarse trabado para siempre
+        a->tBloqueado = frena < 0.15f ? a->tBloqueado + dt : max(0.0f, a->tBloqueado - dt * 0.5f);
+
+        glm::vec3 deseada = dir * rapidez * frena;
+        glm::vec3 dv = deseada - glm::vec3(a->vel.x, 0, a->vel.z);
+        float maxDv = 6.0f * dt;
+        if (glm::length(dv) > maxDv) dv = glm::normalize(dv) * maxDv;
+        a->vel = glm::vec3(a->vel.x, 0, a->vel.z) + dv;
+        float paso = min(glm::length(a->vel) * dt, dist);
+        glm::vec3 mov = glm::length(a->vel) > 1e-4f ? glm::normalize(a->vel) * paso : glm::vec3(0);
+        a->pos.x += mov.x;
+        a->pos.z += mov.z;
+        a->pos.y += (destino.y - a->pos.y) * min(1.0f, paso / max(dist, 1e-3f));
+        a->distancia += paso;
+        if (glm::length(a->vel) > 0.15f) {
+            glm::vec3 r = glm::mix(a->rumbo, glm::normalize(a->vel), min(1.0f, 10.0f * dt));
+            if (glm::length(r) > 0.01f) a->rumbo = glm::normalize(r);
+        }
+    }
+
+    // en la escalera nadie atraviesa la pared ni la baranda: a lo mucho 0.45 m del eje del tramo
+    void encajonar(Agente* a) {
+        if (a->iCamino == 0 || a->iCamino >= a->camino.size()) return;
+        glm::vec3 p0 = a->camino[a->iCamino - 1], p1 = a->camino[a->iCamino];
+        if (fabs(p1.y - p0.y) < 0.3f) return;
+        glm::vec3 t(p1.x - p0.x, 0, p1.z - p0.z);
+        if (glm::length(t) < 0.05f) return;
+        t = glm::normalize(t);
+        glm::vec3 lado(-t.z, 0, t.x);
+        float fuera = glm::dot(glm::vec3(a->pos.x - p0.x, 0, a->pos.z - p0.z), lado);
+        if (fabs(fuera) > 0.45f) a->pos -= lado * (fuera - (fuera > 0 ? 0.45f : -0.45f));
+    }
+
+    // cuerpos solidos fuera del piso: los que se enciman se empujan (tambien contra quien ya esta parado)
+    void separarAbajo() {
+        for (int vuelta = 0; vuelta < 3; vuelta++) {
+            for (size_t i = 0; i < agentes.size(); i++)
+                for (size_t j = i + 1; j < agentes.size(); j++) {
+                    Agente *a = agentes[i], *b = agentes[j];
+                    if (!a->fueraDelPiso() || !b->fueraDelPiso() || fabs(a->pos.y - b->pos.y) > 0.9f) continue;
+                    glm::vec3 s(b->pos.x - a->pos.x, 0, b->pos.z - a->pos.z);
+                    float l = glm::length(s), minimo = a->radio + b->radio - 0.02f;
+                    if (l >= minimo) continue;
+                    glm::vec3 n = l > 1e-3f ? s / l : glm::vec3(1, 0, 0);
+                    // quien camina cede mas que quien ya esta parado en la zona
+                    float ka = a->estado == BAJANDO ? (b->estado == BAJANDO ? 0.5f : 1.0f) : (b->estado == BAJANDO ? 0.0f : 0.5f);
+                    a->pos -= n * (minimo - l) * ka;
+                    b->pos += n * (minimo - l) * (1.0f - ka);
+                }
+            for (Agente* a : agentes) if (a->estado == BAJANDO) encajonar(a);
+        }
     }
 
     void actualizarHerido(Agente* h, float dt, float factor) {
         if (!h->lider) return;   // no puede moverse solo
         Agente* l = h->lider;
-        if (l->estado == EVACUADO) {
+        if (l->fueraDelPiso()) {
             h->salida = l->salida;
             if (glm::length(h->pos - salidas[l->salida]) < 1.5f) { llegarSalida(h); return; }
             h->mover(dt, salidas[l->salida], factor, agentes, nav);
@@ -126,6 +247,7 @@ private:
     void actualizarAgente(Agente* a, float dt) {
         a->tEstado += dt;
         if (a->estado == EVACUADO) return;
+        if (a->estado == BAJANDO) { bajar(a, dt); return; }
 
         float factor = escenario ? escenario->factorVelocidad(a->pos) : 1.0f;
         int k = idxDensidad(a->pos);
@@ -134,7 +256,7 @@ private:
 
         // en emergencia se corre; quien lleva a un herido va mas lento
         bool acompania = false;
-        for (Agente* h : agentes) if (h->lider == a && h->estado != EVACUADO) acompania = true;
+        for (Agente* h : agentes) if (h->lider == a && !h->fueraDelPiso()) acompania = true;
         a->prisa = (escenario && a->estado != EXPLORAR) ? (acompania || a->herido ? 1.2f : 1.9f) : 1.0f;
 
         if (a->herido) { actualizarHerido(a, dt, factor); return; }
@@ -221,10 +343,11 @@ private:
     }
 
     void resolverColisiones() {
+        separarAbajo();
         for (size_t i = 0; i < agentes.size(); i++)
             for (size_t j = i + 1; j < agentes.size(); j++) {
                 Agente *a = agentes[i], *b = agentes[j];
-                if (a->estado == EVACUADO || b->estado == EVACUADO) continue;
+                if (a->fueraDelPiso() || b->fueraDelPiso()) continue;
                 glm::vec3 d = b->pos - a->pos;
                 d.y = 0;
                 float L = glm::length(d), minD = a->radio + b->radio;
@@ -232,8 +355,9 @@ private:
                 if (L < minD && L > 1e-4f) {
                     // se separan la mitad cada uno, sin meterse en pared
                     glm::vec3 emp = d / L * (minD - L) * 0.5f;
-                    if (nav.libre(a->pos - emp)) a->pos -= emp;
-                    if (nav.libre(b->pos + emp)) b->pos += emp;
+                    bool cedeA = nav.libre(a->pos - emp), cedeB = nav.libre(b->pos + emp);
+                    if (cedeA) a->pos -= emp * (cedeB ? 1.0f : 2.0f);       // si el otro esta contra la pared,
+                    if (cedeB) b->pos += emp * (cedeA ? 1.0f : 2.0f);       // cede todo el que tiene sitio
                     if (!enContacto.count(par)) {
                         enContacto.insert(par);
                         a->colisiones++;
@@ -262,6 +386,7 @@ public:
 
     Simulacion(Escena& e) : escena(e) {
         dnx = dnz = 1;
+        lugaresDados = 0;
         escenario = NULL;
         seleccionado = NULL;
         tSim = tEscenario = 0;
@@ -312,6 +437,7 @@ public:
         agentes.clear();
         enContacto.clear();
         seleccionado = NULL;
+        lugaresDados = 0;
         rng.seed(42);
         for (int i = 0; i < n; i++) {
             Agente* a = new Agente(i, puntoAleatorio());
@@ -353,7 +479,7 @@ public:
         e->mapaCambio = false;
 
         for (Agente* a : agentes) {
-            if (a->estado == EVACUADO || a->herido) continue;
+            if (a->fueraDelPiso() || a->herido) continue;
             a->manual = false;
             a->ruta.clear();
             a->cambiarEstado(ADVERTIR);
@@ -416,7 +542,7 @@ public:
         Agente* m = NULL;
         float peor = -1;
         for (Agente* a : agentes) {
-            if (a->estado == EVACUADO) continue;
+            if (a->fueraDelPiso()) continue;
             float mejor = 1e9f;
             for (OpcionRuta& o : compararRutas(a->pos)) if (o.alcanzable) mejor = min(mejor, o.longitud);
             if (mejor > peor) { peor = mejor; m = a; }
@@ -428,7 +554,7 @@ public:
     int noPuedenEvacuar() {
         int c = 0;
         for (Agente* a : agentes)
-            if (a->estado == ATRAPADO || (a->herido && !a->lider && a->estado != EVACUADO)) c++;
+            if (a->estado == ATRAPADO || (a->herido && !a->lider && !a->fueraDelPiso())) c++;
         return c;
     }
 
@@ -462,7 +588,7 @@ public:
 
     void resumen() {
         cout << "\n== Estado t=" << tEscenario << " s | " << (escenario ? escenario->nombre : "sin emergencia") << " ==" << endl;
-        cout << "evacuados " << contar(EVACUADO) << ", evacuando " << contar(EVACUAR)
+        cout << "en zona segura " << contar(EVACUADO) << ", bajando " << contar(BAJANDO) << ", evacuando " << contar(EVACUAR)
              << ", esperando " << contar(ESPERAR) << ", atrapados " << contar(ATRAPADO)
              << ", no pueden evacuar " << noPuedenEvacuar() << ", colisiones " << met.colisiones << ", densidad max " << met.densidadMax << " pers/m2" << endl;
     }
@@ -472,7 +598,6 @@ public:
     void actualizarAnimaciones(float dt) {
         if (avatares.empty()) return;
         for (Agente* a : agentes) {
-            if (a->estado == EVACUADO) continue;
             Avatar* av = avatares[a->avatar];
             Animador* an = a->anim;
             // la velocidad se filtra y parar o arrancar usa dos umbrales: asi no parpadea entre animaciones
@@ -484,6 +609,7 @@ public:
             else if (a->girando) c = av->giro;
             else if (v > (andaba ? 0.15f : 0.3f)) c = av->caminar;
             else if (a->estado == ADVERTIR || a->estado == ESPERAR || a->estado == ATRAPADO) c = av->reaccion;
+            else if (a->estado == EVACUADO && escenario) c = av->reaccion;   // a salvo, pero asustados
 
             an->poner(c, c == av->reaccion ? a->id * 1.3f : c == av->reposo ? a->id * 0.7f : 0.0f);
             if (c == av->caminar) {
@@ -501,7 +627,6 @@ public:
     void dibujarAgentes(Shader& sh, bool conMaterial) {
         sh.setInt("conHuesos", 1);
         for (Agente* a : agentes) {
-            if (a->estado == EVACUADO) continue;
             glm::mat4 M = a->getModelo(1.0f);
             sh.setMat4("modelo", M);
             sh.setMat4v("huesos", a->anim->paleta);
@@ -536,7 +661,6 @@ public:
         if (escenario) escenario->dibujar(sh, cubo, lin);
 
         for (Agente* a : agentes) {
-            if (a->estado == EVACUADO) continue;
             // aro en el piso con el color del estado
             if (verEstados) lin.circulo(a->pos + glm::vec3(0, 0.04f, 0), 0.32f, a->colorEstado());
             if (a == seleccionado) lin.circulo(a->pos + glm::vec3(0, 0.04f, 0), 0.5f, glm::vec3(1, 1, 0));

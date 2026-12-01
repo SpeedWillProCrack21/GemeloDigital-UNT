@@ -19,6 +19,8 @@ Escena escena;
 Campus campus;                     // exterior de la universidad (F8)
 int camCampus = -1;                // indice de su camara en la lista
 int camAntes = 0;                  // camara a la que se vuelve al salir del campus
+int camBajada = -1;                // vista de corte de la escalera (6)
+vector<float> fotosBajada;         // --foto-bajada s: captura de la vista de corte a los s del escenario
 Simulacion sim(escena);
 vector<Avatar*> avatares;          // integrantes escaneados; el primero es el brigadista
 Sombras sombras;
@@ -79,7 +81,7 @@ void ayuda() {
     cout << " L apagon | I inspector de vertices | TAB objeto siguiente" << endl;
     cout << " Gizmo: G mover, R rotar, T escalar, X/Y/Z eje, +/- aplicar" << endl;
     cout << " Ver: V grilla, U rutas, N normales, F frustum, O aros de estado, J sombras, K ray tracing" << endl;
-    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
+    cout << " F7 el agente seleccionado dice una frase de prueba (visemas) | 6 ver la bajada | F8 exterior (campus) | F12 guardar captura en capturas/" << endl;
     cout << "----------------------------------------------------------------------" << endl;
 }
 
@@ -198,6 +200,7 @@ void alPresionarTecla(GLFWwindow* w, int tecla, int sc, int accion, int mods) {
         case GLFW_KEY_1: case GLFW_KEY_2: case GLFW_KEY_3: case GLFW_KEY_4: case GLFW_KEY_5:
             camActual = tecla - GLFW_KEY_1;
             break;
+        case GLFW_KEY_6: if (camBajada >= 0) camActual = camBajada; break;
         case GLFW_KEY_P: if (soloPress) camaras[camActual]->ortografica = !camaras[camActual]->ortografica; break;
         case GLFW_KEY_L: if (soloPress) escena.alternarApagon(); break;
         case GLFW_KEY_H: ayuda(); break;
@@ -355,6 +358,7 @@ int main(int argc, char** argv) {
         else if (a == "--escenario" && i + 1 < argc) escenarioAuto = argv[++i];
         else if (a == "--duracion" && i + 1 < argc) duracionAuto = atof(argv[++i]);
         else if (a == "--campus") verCampusAlInicio = true;
+        else if (a == "--foto-bajada" && i + 1 < argc) fotosBajada.push_back(atof(argv[++i]));
         else if (a == "--sin-trazado") modoTrazado = 0;
         else if (a == "--calidad") modoTrazado = 2;
         else if (a == "--ventana" && i + 1 < argc) sscanf(argv[++i], "%dx%d", &ancho, &alto);
@@ -418,6 +422,12 @@ int main(int argc, char** argv) {
     camaras.push_back(new CamaraCenital(cp));
     camaras.push_back(camSeg);
     camaras.push_back(camIns);
+    {
+        CamaraOrbital* corte = new CamaraOrbital(glm::vec3(-1.5f, -5.2f, 6.0f), 31.0f, "Bajada");
+        corte->ubicar(20.0f, 74.0f);
+        camBajada = camaras.size();
+        camaras.push_back(corte);
+    }
     if (campus.cargar()) {
         camCampus = camaras.size();
         camaras.push_back(campus.crearCamara());
@@ -473,6 +483,12 @@ int main(int argc, char** argv) {
             pedirCaptura = true;
         }
 
+        if (!fotosBajada.empty() && sim.escenario && sim.tEscenario >= fotosBajada.front()) {
+            fotosBajada.erase(fotosBajada.begin());
+            camActual = camBajada;
+            pedirCaptura = true;
+        }
+
         for (Camara* c : camaras) if (c == camaras[camActual] || c == camSeg) c->teclado(ventana, dt);
 
         // la simulacion avanza en pasos fijos, el render a lo que de la PC
@@ -505,6 +521,8 @@ int main(int argc, char** argv) {
             glfwPollEvents();
             continue;
         }
+
+        escena.mostrarCorte(camActual == camBajada);
 
         // pasada 1: mapa de sombras desde la luz cenital
         if (verSombras) {
@@ -612,7 +630,7 @@ int main(int argc, char** argv) {
         if (pedirCaptura) {
             guardarCaptura();
             pedirCaptura = false;
-            if (autoCaptura >= 0 && ++autoCaptura >= (camCampus >= 0 ? camCampus : (int)camaras.size()) - 1) {
+            if (autoCaptura >= 0 && ++autoCaptura >= camBajada - 1) {
                 autoCaptura = -1;
                 if (duracionAuto <= 0) glfwSetWindowShouldClose(ventana, true);
             }

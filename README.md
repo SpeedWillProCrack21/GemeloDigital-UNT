@@ -20,9 +20,9 @@ y el enunciado en `docs/`.
 ## Lo que falta
 **Las tres escenas**
 1. Evacuación en el tercer piso: funciona.
-2. Bajar las escaleras: está el modelo, pero los agentes terminan al llegar al inicio de la escalera.
-   La navegación (`Navegacion.h`) es una grilla 2D de un solo piso. El recorrido de bajada está en las líneas
-   `bajada x y z` de `recursos/pabellon/pabellon_datos.txt`, que el motor todavía no lee.
+2. Bajar las escaleras: funciona; los agentes bajan hasta las zonas seguras del patio (tecla `6` para verlo).
+   La navegación (`Navegacion.h`) sigue siendo una grilla 2D del tercer piso; la bajada sigue las líneas
+   `bajada x y z` de `recursos/pabellon/pabellon_datos.txt`.
 3. Afuera de la facultad: el campus ya se puede recorrer con la cámara libre (`F8`). Falta que los agentes salgan
    hasta ahí, corregir la zona central (es aproximada) y detallar la fachada con fotos.
 
