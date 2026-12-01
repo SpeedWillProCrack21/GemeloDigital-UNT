@@ -27,6 +27,7 @@ public:
     // copia en CPU para ray casting, inspeccion y navegacion
     vector<glm::vec3> posiciones;
     vector<glm::vec3> normales;
+    vector<glm::vec2> uvs;
     vector<unsigned int> indices;
     glm::vec3 cajaMin, cajaMax;   // caja envolvente en coordenadas locales
 
@@ -38,6 +39,7 @@ public:
         for (const Vertice& v : vertices) {
             posiciones.push_back(v.pos);
             normales.push_back(v.normal);
+            uvs.push_back(v.uv);
             cajaMin = glm::min(cajaMin, v.pos);
             cajaMax = glm::max(cajaMax, v.pos);
         }

@@ -18,6 +18,14 @@ public:
     int colisiones;
     float densidadMax;     // personas por m^2
     int replanificaciones;
+    float fpsSuma, fpsMin;  // rendimiento: cuadros por segundo medidos cada medio segundo
+    int fpsMuestras;
+
+    void cuadro(float fps) {
+        fpsSuma += fps;
+        fpsMin = fpsMuestras ? min(fpsMin, fps) : fps;
+        fpsMuestras++;
+    }
 
     Metricas() { reiniciar(); }
 
@@ -26,6 +34,8 @@ public:
         colisiones = 0;
         densidadMax = 0;
         replanificaciones = 0;
+        fpsSuma = fpsMin = 0;
+        fpsMuestras = 0;
     }
 
     void evento(float t, string texto) {
@@ -64,7 +74,8 @@ public:
            << "Tiempo total (ultimo evacuado): " << tMax << " s\n"
            << "Colisiones entre agentes: " << colisiones << "\n"
            << "Densidad maxima: " << densidadMax << " pers/m2\n"
-           << "Replanificaciones de ruta: " << replanificaciones << "\n";
+           << "Replanificaciones de ruta: " << replanificaciones << "\n"
+           << "Rendimiento: " << (fpsMuestras ? fpsSuma / fpsMuestras : 0) << " fps de media, " << fpsMin << " fps minimo\n";
 
         cout << "Metricas guardadas en " << base << "_*.csv / _resumen.txt" << endl;
     }

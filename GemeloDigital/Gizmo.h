@@ -83,6 +83,19 @@ public:
             glm::vec3 n = glm::normalize(N * o->malla->normales[i]);
             lin.linea(p, p + n * 0.15f, glm::vec3(0.2f, 0.9f, 1.0f));
         }
+        // tangente de cada triangulo (magenta): la direccion en la que crece la coordenada u de la textura.
+        // De e1 = du1*T + dv1*B y e2 = du2*T + dv2*B se despeja T = (e1*dv2 - e2*dv1) / (du1*dv2 - du2*dv1)
+        const Malla* m = o->malla;
+        for (size_t i = 0; i + 2 < m->indices.size() && i < 3000; i += 3) {
+            unsigned int a = m->indices[i], b = m->indices[i + 1], d = m->indices[i + 2];
+            glm::vec3 e1 = m->posiciones[b] - m->posiciones[a], e2 = m->posiciones[d] - m->posiciones[a];
+            glm::vec2 t1 = m->uvs[b] - m->uvs[a], t2 = m->uvs[d] - m->uvs[a];
+            float det = t1.x * t2.y - t2.x * t1.y;
+            if (fabs(det) < 1e-8f) continue;
+            glm::vec3 T = glm::normalize(glm::mat3(M) * ((e1 * t2.y - e2 * t1.y) / det));
+            glm::vec3 centro = glm::vec3(M * glm::vec4((m->posiciones[a] + m->posiciones[b] + m->posiciones[d]) / 3.0f, 1));
+            lin.linea(centro, centro + T * 0.2f, glm::vec3(1.0f, 0.2f, 0.9f));
+        }
     }
 };
 

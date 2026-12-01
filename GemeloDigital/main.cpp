@@ -526,7 +526,7 @@ int main(int argc, char** argv) {
 
         tTitulo += dt;
         cuadros++;
-        if (tTitulo > 0.5f) { actualizarTitulo(ventana, cuadros / tTitulo); tTitulo = 0; cuadros = 0; }
+        if (tTitulo > 0.5f) { actualizarTitulo(ventana, cuadros / tTitulo); sim.met.cuadro(cuadros / tTitulo); tTitulo = 0; cuadros = 0; }
 
         // el exterior es otra escena: se dibuja solo y se salta el resto del cuadro
         if (camActual == camCampus) {

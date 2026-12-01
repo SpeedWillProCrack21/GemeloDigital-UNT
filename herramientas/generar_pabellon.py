@@ -1238,8 +1238,7 @@ def jardin(fd, zb):
     for x, y, esc in sitios:
         arbol(x, y - (fd - 3.4), esc)
     # adelfas con flores rosadas, como la de la foto 27
-    for x, y, r in ((6.6, -11.8, 1.25), (8.2, -12.6, 0.9), (11.0, -9.4, 0.8), (-0.1, -23.5, 1.0), (-13.4, -9.2, 0.8),
-                    (13.2, -16.0, 1.0)):
+    for x, y, r in ((-0.1, -23.5, 1.0), (13.2, -19.0, 1.0), (-13.4, -19.5, 0.8)):
         for k in range(7):
             ang = k * 0.9
             punta = Vector((x + math.cos(ang) * r * 0.7, y + math.sin(ang) * r * 0.7, zb + r * azar.uniform(0.9, 1.6)))
@@ -1247,7 +1246,7 @@ def jardin(fd, zb):
             copa(flores_bm, punta, r * 0.45, 0.8, 11, 0.2)
     for k in range(90):                     # matas bajas al borde del pasto y la tierra
         x = azar.choice((azar.uniform(-14.0, -5.4), azar.uniform(10.0, 22.0)))
-        y = azar.uniform(-fd - 26.0, -fd - 9.0)
+        y = azar.uniform(-fd - 26.0, -fd - 12.0)
         if -13.0 < x < -3.0 and -fd - 18.0 < y:
             continue
         copa(hojas_bm, (x, y, zb + 0.1), 0.35, 0.6, 7, 0.17)
@@ -1357,6 +1356,7 @@ def fachada_exterior(xf, fd, zb, salida):
         for z0 in (zb + piso + 0.05, zb + 2 * piso + 0.05):
             bloque("Ala_Antepecho_%d_%d" % (k, int((z0 - zb))), cx - 0.85, ya - 0.04, z0, cx + 0.85, ya, z0 + (1.85 if z0 < zb + 2 * piso else 1.45), "CremaFachada")
     objeto("Ala_Ventanas", malla("Ala_Ventanas", bm, ["VidrioOscuro", "Aluminio", "Metal"]))
+    bloque("Ala_Piso", x0, -fd - T, zb - 0.2, x1 + 0.4, ya + 0.02, zb + 0.002, "Losetas")     # piso bajo las bancas
     techo_calamina("Ala_Toldo", x0 + 0.3, x1 - 0.6, ya, ya - 2.3, zb + 3.05, zb + 2.75)
     bm = bmesh.new()
     for x in (x0 + 0.4, (x0 + x1) / 2, x1 - 0.7):

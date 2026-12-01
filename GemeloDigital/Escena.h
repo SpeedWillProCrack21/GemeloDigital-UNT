@@ -123,7 +123,13 @@ private:
             }
         }
         // emergencia: en la escalera y cada 12 m en los muros del pasillo, alternando lados
-        for (auto& s : salidasDatos) emergencia(s.second + glm::vec3(0, 2.6f, 0));
+        // reflector (luz focal con atenuacion y borde suave) sobre la boca de la escalera
+        for (auto& s : salidasDatos) {
+            LuzFocal* foco = new LuzFocal(s.second + glm::vec3(0.6f, 3.6f, 0), glm::vec3(-0.15f, -1.0f, 0), glm::vec3(1.0f, 0.95f, 0.85f), 1.3f);
+            foco->corteInt = 24.0f;
+            foco->corteExt = 36.0f;
+            luces.push_back(foco);
+        }
         int k = 0;
         for (float z = pasilloMax.z - 6.0f; z > pasilloMin.z; z -= 12.0f, k++)
             emergencia(glm::vec3(k % 2 ? pasilloMax.x - 0.15f : pasilloMin.x + 0.15f, 2.8f, z));

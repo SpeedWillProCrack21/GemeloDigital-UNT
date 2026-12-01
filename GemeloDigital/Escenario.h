@@ -212,10 +212,24 @@ public:
     }
 
     void aplicar(Navegacion& nav) {
+        glm::vec3 c = carrito();
+        nav.bloquearCaja(c - glm::vec3(0.35f, 0, 0.5f), c + glm::vec3(0.35f, 0, 0.5f));
         if (puertaCerrada) nav.bloquearCaja(puerta - glm::vec3(1.3f, 0, 0.5f), puerta + glm::vec3(1.3f, 0, 0.5f));
     }
 
     void piezas(Shader& sh, Malla* cubo) {
+        // carrito de equipos: dos bandejas, parantes de metal, ruedas, un monitor y una caja
+        glm::vec3 c = carrito(), metal(0.30f, 0.32f, 0.34f), bandeja(0.55f, 0.56f, 0.56f);
+        caja(sh, cubo, c + glm::vec3(0, 0.28f, 0), glm::vec3(0.55f, 0.04f, 0.9f), bandeja);
+        caja(sh, cubo, c + glm::vec3(0, 0.82f, 0), glm::vec3(0.55f, 0.04f, 0.9f), bandeja);
+        for (float x : { -0.24f, 0.24f })
+            for (float z : { -0.41f, 0.41f }) {
+                caja(sh, cubo, c + glm::vec3(x, 0.52f, z), glm::vec3(0.035f, 0.86f, 0.035f), metal);
+                caja(sh, cubo, c + glm::vec3(x, 0.05f, z), glm::vec3(0.05f, 0.1f, 0.1f), glm::vec3(0.04f));
+            }
+        caja(sh, cubo, c + glm::vec3(0, 1.1f, 0.12f), glm::vec3(0.06f, 0.36f, 0.56f), glm::vec3(0.03f));
+        caja(sh, cubo, c + glm::vec3(0, 0.88f, 0.12f), glm::vec3(0.16f, 0.06f, 0.2f), metal);
+        caja(sh, cubo, c + glm::vec3(0, 0.44f, -0.1f), glm::vec3(0.4f, 0.28f, 0.45f), glm::vec3(0.45f, 0.34f, 0.22f));
         if (puertaCerrada)
             caja(sh, cubo, puerta + glm::vec3(0, 1.0f, 0), glm::vec3(2.4f, 2.0f, 0.12f), glm::vec3(0.45f, 0.24f, 0.1f));
     }

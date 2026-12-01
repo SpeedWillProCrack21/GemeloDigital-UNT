@@ -26,6 +26,82 @@ private:
     vector<float> densidad;   // personas por celda de 1 m x 1 m
     int dnx, dnz;
     int lugaresDados;         // lugares ya repartidos en las zonas seguras
+    vector<Agente*> fila;     // turno de salida: el orden de llegada es el orden de bajada (FIFO)
+
+    int turno(Agente* a) {
+        for (size_t k = 0; k < fila.size(); k++) if (fila[k] == a) return k;
+        return -1;
+    }
+
+    // punto a s metros de la escalera medido a lo largo de la fila: descanso, mampara y centro del pasillo.
+    // lado = -1 o 1: columna izquierda o derecha
+    glm::vec3 puntoFila(float s, int lado) {
+        // el vano se cruza recto y se dobla recien pasadas las hojas abiertas (llegan hasta z = 0.95)
+        const glm::vec3 camino[] = { salidas[0], glm::vec3(-1.1f, 0, 1.9f), glm::vec3(0, 0, 1.5f), glm::vec3(0, 0, -40.0f) };
+        for (int i = 0; i < 3; i++) {
+            glm::vec3 d = camino[i + 1] - camino[i];
+            float largo = glm::length(d);
+            if (s <= largo || i == 2) {
+                glm::vec3 t = d / largo;
+                return camino[i] + t * s + glm::vec3(-t.z, 0, t.x) * (0.32f * lado);
+            }
+            s -= largo;
+        }
+        return camino[3];
+    }
+
+    glm::vec3 sitioFila(int k) { return puntoFila(0.5f + 0.8f * (k / 2), (k % 2) ? 1 : -1); }
+
+    // se forma quien ya llego al pasillo cerca del final de la cola
+    void formarFila() {
+        for (size_t k = 0; k < fila.size();)
+            if (fila[k]->estado != EVACUAR || fila[k]->herido) fila.erase(fila.begin() + k);
+            else k++;
+        for (Agente* a : agentes) {
+            if (a->estado != EVACUAR || a->herido || a->enSilla || turno(a) >= 0) continue;
+            float cola = sitioFila(fila.size()).z;
+            if (fabs(a->pos.x) < 2.8f && a->pos.z < 3.5f && a->pos.z > min(cola, 0.0f) - 3.0f) fila.push_back(a);
+        }
+    }
+
+    // la boca de la escalera esta libre cuando el ultimo que bajo ya avanzo
+    bool escaleraLibre() {
+        if (escena.bajada.empty()) return true;
+        for (Agente* o : agentes)
+            if (o->estado == BAJANDO && o->pos.y > -0.5f
+                && glm::length(glm::vec2(o->pos.x - escena.bajada[0].x, o->pos.z - escena.bajada[0].z)) < 0.55f) return false;
+        return true;
+    }
+
+    // avanza en su puesto: sin empujones, porque cada uno tiene un sitio propio
+    void hacerFila(Agente* a, float dt, float factor) {
+        int k = turno(a);
+        glm::vec3 sitio = sitioFila(k);
+        // para cruzar la mampara se pasa por el vano de la puerta
+        // la columna de cada uno cruza el vano sin cambiar de carril: derecha del que camina hacia afuera
+        if (a->pos.z < -0.25f && sitio.z > 1.2f) sitio = glm::vec3((k % 2) ? 0.32f : -0.32f, 0, 1.45f);
+        else if (a->pos.z > 1.5f && fabs(a->pos.x) > 0.4f && sitio.z < 1.2f) sitio = glm::vec3(0, 0, 1.45f);
+        glm::vec3 hacia(sitio.x - a->pos.x, 0, sitio.z - a->pos.z);
+        float d = glm::length(hacia);
+        glm::vec3 deseada(0);
+        if (d > 0.08f) deseada = hacia / d * min(1.25f * max(factor, 0.5f), d * 2.5f);
+        glm::vec3 dv = deseada - a->vel;
+        float maxDv = a->acelMax * dt;
+        if (glm::length(dv) > maxDv) dv = glm::normalize(dv) * maxDv;
+        a->vel += dv;
+        glm::vec3 nueva = a->pos + a->vel * dt;
+        a->distancia += glm::length(nueva - a->pos);
+        a->pos = nueva;
+        // en la cola todos miran hacia adelante
+        glm::vec3 mira = glm::length(a->vel) > 0.25f ? glm::normalize(a->vel) : glm::normalize(puntoFila(max(0.0f, 0.72f * (k / 2) - 0.4f), 0) - a->pos + glm::vec3(0, 0, 0.001f));
+        glm::vec3 r = glm::mix(a->rumbo, mira, min(1.0f, 6.0f * dt));
+        if (glm::length(r) > 0.01f) a->rumbo = glm::normalize(r);
+        // salen los dos primeros, de a uno
+        if (k < 2 && d < 0.45f && escaleraLibre()) {
+            fila.erase(fila.begin() + k);
+            llegarSalida(a);
+        }
+    }
 
     glm::vec3 puntoAleatorio() {
         uniform_int_distribution<int> r(0, nav.total() - 1);
@@ -89,13 +165,14 @@ private:
     }
 
     void llegarSalida(Agente* a) {
+        // quien venia ayudando baja junto con la persona que levanto
+        for (Agente* h : agentes)
+            if (h->lider == a && !h->fueraDelPiso()) {
+                h->salida = a->salida;
+                llegarSalida(h);
+            }
         if (a->brigadista) {
-            // entrega a quien traia y, si queda otro herido, vuelve por el
-            for (Agente* h : agentes)
-                if (h->lider == a && !h->fueraDelPiso()) {
-                    h->salida = a->salida;
-                    llegarSalida(h);
-                }
+            // si queda otro herido, el brigadista vuelve por el
             a->asistido = heridoSinAyuda(a->pos);
             if (a->asistido) {
                 a->cambiarEstado(AUXILIAR);
@@ -282,6 +359,7 @@ private:
                 a->vel = glm::vec3(0);
                 a->ruta.clear();
                 met.evento(tEscenario, a->nombre + " se tropezo y cayo");
+                pedirAyuda(a);
             }
         }
         // el brigadista vuelve si alguien se cae mientras evacuan
@@ -294,7 +372,13 @@ private:
                 met.evento(tEscenario, a->nombre + " va a auxiliar a " + a->asistido->nombre);
             }
         }
-        if (a->herido) { a->caida = min(1.0f, a->caida + dt / 0.7f); actualizarHerido(a, dt, factor); return; }
+        if (a->herido) {
+            bool atendido = a->lider != NULL;
+            for (Agente* o : agentes) if (o->asistido == a && o->tAyuda > 1.2f) atendido = true;
+            if (!atendido) a->caida = min(1.0f, a->caida + dt / 0.7f);
+            actualizarHerido(a, dt, factor);
+            return;
+        }
 
         switch (a->estado) {
         case EXPLORAR:
@@ -332,8 +416,23 @@ private:
                 a->tEstado = 0;
             }
             a->llego();
+            if (a->asistido->lider || a->asistido->fueraDelPiso()) {     // ya lo ayudo otro
+                a->asistido = NULL;
+                a->tAyuda = 0;
+                a->cambiarEstado(EVACUAR);
+                break;
+            }
             if (glm::length(a->pos - a->asistido->pos) < 1.0f) {
+                // se agacha junto a el y lo levanta durante un par de segundos
+                glm::vec3 hacia = a->asistido->pos - a->pos;
+                if (glm::length(hacia) > 0.05f) a->rumbo = glm::normalize(hacia);
+                a->vel = glm::vec3(0);
+                a->tAyuda += dt;
+                if (a->tAyuda > 1.2f) a->asistido->caida = max(0.0f, a->asistido->caida - dt / 1.2f);
+                if (a->tAyuda < 2.6f) return;
+                a->tAyuda = 0;
                 a->asistido->lider = a;
+                a->asistido->caida = 0;
                 met.evento(tEscenario, a->nombre + " recogio a " + a->asistido->nombre);
                 a->asistido = NULL;
                 a->cambiarEstado(EVACUAR);
@@ -342,7 +441,7 @@ private:
             break;
 
         case EVACUAR:
-            if (a->salida >= 0 && glm::length(a->pos - salidas[a->salida]) < 1.7f) { llegarSalida(a); return; }
+            if (turno(a) >= 0) { hacerFila(a, dt, factor); return; }
             if (a->ruta.empty() || a->versionRuta != nav.version) {
                 if (!planEvacuacion(a)) {
                     a->cambiarEstado(ESPERAR);
@@ -351,7 +450,7 @@ private:
                 }
             }
             if (a->llego()) {
-                if (glm::length(a->pos - salidas[a->salida]) < 0.9f) { llegarSalida(a); return; }
+                if (glm::length(a->pos - salidas[a->salida]) < 1.4f) { fila.push_back(a); return; }
                 a->ruta.clear();
             }
             break;
@@ -375,13 +474,70 @@ private:
 
         default: break;
         }
+        // atasco en un vano angosto (varios empujandose a la vez): al trabado se le cede el paso un momento
+        if (a->estado == EVACUAR) {
+            a->tMarca += dt;
+            if (a->tMarca > 3.0f) {
+                if (glm::length(a->pos - a->marca) < 0.35f) {
+                    a->paso = 1.5f;
+                    a->ruta.clear();                    // y recalcula la ruta desde donde esta
+                    a->versionRuta = -1;
+                }
+                a->marca = a->pos;
+                a->tMarca = 0;
+            }
+        }
+        if (a->paso > 0) {
+            a->paso -= dt;
+            if (a->ruta.empty()) { if (!planEvacuacion(a)) return; }
+            vector<Agente*> nadie;                      // sin empujones; las paredes siguen siendo solidas
+            a->llego();
+            a->mover(dt, a->siguientePunto(), max(factor, 0.6f), nadie, nav);
+            return;
+        }
         a->mover(dt, a->siguientePunto(), factor, agentes, nav);
     }
 
     // nadie queda metido en una pared o un mueble: vuelve a la celda libre mas cercana
+    void noPisarCaidos() {
+        for (Agente* h : agentes) {
+            if (!h->herido || h->lider || h->enSilla || h->fueraDelPiso()) continue;
+            for (Agente* a : agentes) {
+                if (a == h || a->herido || a->enSilla || a->fueraDelPiso() || a->asistido == h) continue;
+                glm::vec3 eje = h->rumbo * -1.5f, rel = a->pos - h->pos;
+                float t = glm::clamp(glm::dot(rel, eje) / glm::dot(eje, eje), 0.0f, 1.0f);
+                glm::vec3 lejos = rel - eje * t;
+                lejos.y = 0;
+                float d = glm::length(lejos);
+                if (d > 0.001f && d < 0.55f) {
+                    glm::vec3 p = a->pos + lejos / d * (0.55f - d);
+                    if (nav.libre(p) || turno(a) >= 0) a->pos = p;
+                }
+            }
+        }
+    }
+
+    // el companero que este mas cerca se detiene a levantar al que se cayo
+    void pedirAyuda(Agente* h) {
+        Agente* mejor = NULL;
+        float dMin = 12.0f;
+        for (Agente* a : agentes) {
+            if (a == h || a->herido || a->asistido || a->enSilla || a->estado != EVACUAR) continue;
+            bool ocupado = false;
+            for (Agente* o : agentes) if (o->lider == a && !o->fueraDelPiso()) ocupado = true;
+            float d = glm::length(a->pos - h->pos);
+            if (!ocupado && d > 0.3f && d < dMin) { dMin = d; mejor = a; }
+        }
+        if (!mejor) return;
+        mejor->asistido = h;
+        mejor->cambiarEstado(AUXILIAR);
+        mejor->ruta.clear();
+        met.evento(tEscenario, mejor->nombre + " va a ayudar a " + h->nombre);
+    }
+
     void sacarDeParedes(float dt) {
         for (Agente* a : agentes) {
-            if (a->enSilla || a->fueraDelPiso() || nav.libre(a->pos)) continue;
+            if (a->enSilla || a->fueraDelPiso() || nav.libre(a->pos) || turno(a) >= 0) continue;    // la fila ya tiene su recorrido
             int celda = nav.libreCercana(a->pos);
             glm::vec3 d = nav.centro(celda) - a->pos;
             d.y = 0;
@@ -396,6 +552,8 @@ private:
             for (size_t j = i + 1; j < agentes.size(); j++) {
                 Agente *a = agentes[i], *b = agentes[j];
                 if (a->fueraDelPiso() || b->fueraDelPiso()) continue;
+                if (turno(a) >= 0 && turno(b) >= 0) continue;
+                if (a->paso > 0 || b->paso > 0) continue;
                 glm::vec3 d = b->pos - a->pos;
                 d.y = 0;
                 float L = glm::length(d), minD = a->radio + b->radio;
@@ -471,8 +629,9 @@ public:
         for (float z = escena.pasilloMax.z - 8.0f; z > escena.pasilloMin.z + 4.0f; z -= 10.0f)
             puntosDePaso.push_back(glm::vec3(c.x, 0, z));
 
-        pasilloIni = glm::vec3(c.x, 0, escena.pasilloMax.z - 4.0f);
-        pasilloFin = glm::vec3(c.x, 0, escena.pasilloMin.z + 8.0f);
+        // el carrito va por un costado del pasillo, mas alla de donde se forma la fila
+        pasilloIni = glm::vec3(c.x + 1.7f, 0, escena.pasilloMax.z - 16.0f);
+        pasilloFin = glm::vec3(c.x + 1.7f, 0, escena.pasilloMin.z + 8.0f);
         // paso que se traba en la evacuacion: la puerta del aula mas grande
         pasoTrabado = c;
         for (Puerta& p : escena.puertas) if (p.ambiente == "Info_3") pasoTrabado = p.pos;
@@ -501,6 +660,7 @@ public:
         for (Agente* a : agentes) { delete a->anim; delete a; }
         agentes.clear();
         enContacto.clear();
+        fila.clear();
         seleccionado = NULL;
         lugaresDados = 0;
         rng.seed(42);
@@ -545,6 +705,7 @@ public:
         terminarEscenario();
         escenario = e;
         tEscenario = 0;
+        fila.clear();
         met.reiniciar();
         if (e->luz()) escena.luces.push_back(e->luz());
         if (e->cortaLuz() && !escena.apagon) escena.alternarApagon();
@@ -654,8 +815,16 @@ public:
             }
         }
         calcularDensidad();
+        formarFila();
+        for (Agente* h : agentes) {
+            if (!h->herido || h->lider || h->enSilla || h->fueraDelPiso() || h->caida < 1.0f) continue;
+            bool asignado = false;
+            for (Agente* o : agentes) if (o->asistido == h) asignado = true;
+            if (!asignado) pedirAyuda(h);
+        }
         for (Agente* a : agentes) actualizarAgente(a, dt);
         resolverColisiones();
+        noPisarCaidos();
         sacarDeParedes(dt);
     }
 
@@ -698,7 +867,8 @@ public:
                 ritmo = an->pasoPara(v);
             }
             // se sienta o se levanta de a pocos
-            an->sentado += ((a->enSilla ? 1.0f : 0.0f) - an->sentado) * min(1.0f, 3.5f * dt);
+            float agachado = a->enSilla ? 1.0f : (a->tAyuda > 0 ? 0.8f : 0.0f);
+            an->sentado += (agachado - an->sentado) * min(1.0f, 3.5f * dt);
             if (a->enSilla) { c = av->reposo; an->poner(c, a->id * 0.7f); }
             an->ritmo = ritmo;
             an->avanzar(dt, pausa ? 0.0f : ritmo);

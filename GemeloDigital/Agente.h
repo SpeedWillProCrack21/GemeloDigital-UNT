@@ -40,6 +40,9 @@ public:
     size_t iCamino;
     float tBloqueado;           // tiempo detenido en la fila
     float tTropiezo, caida;     // cuanto camina antes de tropezar; avance de la caida (0 a 1)
+    float tAyuda;               // segundos agachado levantando a un caido
+    glm::vec3 marca;            // para detectar atascos: donde estaba hace un rato
+    float tMarca, paso;         // reloj de la marca y segundos que le queda el paso cedido
     bool enSilla;               // en clase, hasta que empieza la emergencia
 
     // metricas
@@ -72,7 +75,8 @@ public:
         iCamino = 0;
         tBloqueado = 0;
         enSilla = false;
-        tTropiezo = caida = 0;
+        tTropiezo = caida = tAyuda = tMarca = paso = 0;
+        marca = p;
         distancia = 0;
         colisiones = 0;
         tEvacuado = -1;
@@ -151,6 +155,16 @@ public:
 
         for (Agente* o : otros) {
             if (o == this || o->fueraDelPiso()) continue;
+            // a un caido no se le pisa: se rodea todo su cuerpo (va desde su posicion hacia atras)
+            if (o->tendido() && o->lider == NULL && !herido) {
+                glm::vec3 eje = o->rumbo * -1.5f, rel = pos - o->pos;
+                float t = glm::clamp(glm::dot(rel, eje) / glm::dot(eje, eje), 0.0f, 1.0f);
+                glm::vec3 lejos = rel - eje * t;
+                lejos.y = 0;
+                float dc = glm::length(lejos);
+                if (dc > 0.001f && dc < 1.0f && o != asistido) deseada += lejos / dc * (1.0f - dc) * 4.0f;
+                continue;
+            }
             glm::vec3 sep = pos - o->pos;
             sep.y = 0;
             float ds = glm::length(sep);
@@ -193,7 +207,7 @@ public:
         // sentado, la cadera baja a la altura del asiento
         glm::mat4 M = glm::translate(glm::mat4(1.0f), pos - glm::vec3(0, anim ? 0.39f * anim->sentado : 0.0f, 0));
         M = glm::rotate(M, atan2(rumbo.x, rumbo.z), glm::vec3(0, 1, 0));
-        if (tendido()) {
+        if (caida > 0.001f && !enSilla) {      // cae y se levanta de a pocos
             M = glm::translate(M, glm::vec3(0, 0.18f * caida, -0.8f * caida));
             M = glm::rotate(M, glm::radians(-90.0f * caida * caida), glm::vec3(1, 0, 0));
         }
