@@ -1,2 +1,0 @@
-# camara frente a la Facultad de Ciencias Fisicas y Matematicas: ojo y punto al que mira
-camara 178.05 14.00 -61.42 131.54 5.00 -49.53

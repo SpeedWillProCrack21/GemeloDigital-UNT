@@ -1,2 +1,0 @@
-GEMINI_API_KEY=
-GEMINI_MODELO=gemini-flash-latest

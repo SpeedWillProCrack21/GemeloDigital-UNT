@@ -1,8 +1,0 @@
-ESCANEO 3D CORREGIDO PARA BLENDER
-
-Cuerpo_limpio.obj: figura separada del suelo, objetos y fragmentos flotantes.
-Cuerpo_suavizado.obj: la misma figura, suavizada levemente.
-Importar solo UNO de los OBJ en Blender: Archivo > Importar > Wavefront (.obj).
-Mantener 3DModel.jpg y 3DModel.mtl junto al OBJ para conservar la textura.
-El modelo NO esta riggeado: para caminar o saltar se necesita armar un esqueleto y vincular la malla.
-No se pueden recuperar partes del cuerpo que no hayan sido capturadas por el escaneo.
