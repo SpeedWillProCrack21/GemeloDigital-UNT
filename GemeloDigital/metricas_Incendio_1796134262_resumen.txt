@@ -1,0 +1,10 @@
+Escenario: Incendio
+Parametros: origen=(2.01133,-4.75) radioMax=1.5 crecimiento=0.04 m/s
+Tiempo simulado: 13.6666 s
+En zona segura: 0 de 45 (bajando: 0)
+Tiempo medio de evacuacion: 0 s
+Tiempo total (ultimo evacuado): 0 s
+Colisiones entre agentes: 13
+Densidad maxima: 3 pers/m2
+Replanificaciones de ruta: 156
+Rendimiento: 19.115 fps de media, 9.58323 fps minimo

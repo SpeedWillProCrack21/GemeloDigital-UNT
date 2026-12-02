@@ -1,0 +1,10 @@
+Escenario: Sismo
+Parametros: semilla=236 bloqueos=2 duracion=6 s
+Tiempo simulado: 26.6998 s
+En zona segura: 0 de 45 (bajando: 25)
+Tiempo medio de evacuacion: 0 s
+Tiempo total (ultimo evacuado): 0 s
+Colisiones entre agentes: 16
+Densidad maxima: 5 pers/m2
+Replanificaciones de ruta: 159
+Rendimiento: 90.3797 fps de media, 75.2272 fps minimo

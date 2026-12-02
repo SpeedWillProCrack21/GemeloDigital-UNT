@@ -1,0 +1,9 @@
+Escenario: Sismo
+Parametros: semilla=7 bloqueos=2 duracion=6 s
+Tiempo simulado: 20.0165 s
+Evacuados: 9 de 25
+Tiempo medio de evacuacion: 13.0074 s
+Tiempo total (ultimo evacuado): 19.1165 s
+Colisiones entre agentes: 14
+Densidad maxima: 3 pers/m2
+Replanificaciones de ruta: 31

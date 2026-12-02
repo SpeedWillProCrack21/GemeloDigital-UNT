@@ -1,0 +1,26 @@
+id,nombre,estado,salida,t_evacuacion_s,distancia_m,colisiones,t_espera_s,herido,brigadista
+0,Brigadista,auxiliar,salida Escalera,-1,44.508,13,0,0,1
+1,Herido 1,evacuado,salida Escalera,20.3332,19.3052,1,0,1,0
+2,Herido 2,explorar,-,-1,0,0,0,1,0
+3,Agente 3,evacuado,salida Escalera,11.35,21.3039,1,0,0,0
+4,Agente 4,evacuar,salida Escalera,-1,57.3766,5,0,0,0
+5,Agente 5,evacuado,salida Escalera,11.9333,23.8049,0,0,0,0
+6,Agente 6,evacuado,salida Escalera,26.7998,53.6944,3,0,0,0
+7,Agente 7,evacuar,salida Escalera,-1,46.2562,5,0,0,0
+8,Agente 8,evacuado,salida Escalera,24.0498,43.4964,0,0,0,0
+9,Agente 9,evacuado,salida Escalera,6.48336,9.76984,0,0,0,0
+10,Agente 10,evacuado,salida Escalera,27.2164,55.5375,3,0,0,0
+11,Agente 11,evacuado,salida Escalera,29.5331,50.404,7,0,0,0
+12,Agente 12,evacuado,salida Escalera,20.8165,37.8526,1,0,0,0
+13,Agente 13,evacuado,salida Escalera,27.6331,55.9471,4,0,0,0
+14,Agente 14,evacuar,salida Escalera,-1,57.612,7,0,0,0
+15,Agente 15,evacuado,salida Escalera,23.4498,43.3118,1,0,0,0
+16,Agente 16,evacuado,salida Escalera,19.1999,33.9967,0,0,0,0
+17,Agente 17,evacuado,salida Escalera,19.5332,36.862,0,0,0,0
+18,Agente 18,evacuado,salida Escalera,14.8999,27.4465,0,0,0,0
+19,Agente 19,evacuado,salida Escalera,26.2498,42.9538,1,0,0,0
+20,Agente 20,evacuado,salida Escalera,12.35,23.9923,0,0,0,0
+21,Agente 21,evacuado,salida Escalera,6.9667,11.5949,0,0,0,0
+22,Agente 22,evacuado,salida Escalera,10.8333,18.759,0,0,0,0
+23,Agente 23,evacuado,salida Escalera,28.2497,57.8446,4,0,0,0
+24,Agente 24,evacuado,salida Escalera,6.08336,8.95163,0,0,0,0

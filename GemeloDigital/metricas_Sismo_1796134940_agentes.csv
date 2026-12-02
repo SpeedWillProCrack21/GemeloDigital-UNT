@@ -1,0 +1,46 @@
+id,nombre,estado,salida,t_evacuacion_s,distancia_m,colisiones,t_espera_s,herido,brigadista
+0,Brigadista (Alonso),bajando,salida Escalera,6.5667,49.9829,1,0.3,0,1
+1,Fernando,bajando,salida Escalera,9.08337,45.116,3,0,0,0
+2,Sanguinetti,bajando,salida Escalera,18.9499,34.4628,5,0.8,0,0
+3,Charlie,bajando,salida Escalera,13.1666,45.3843,5,0.15,0,0
+4,Agente 4,bajando,salida Escalera,22.4332,27.3858,4,0,0,0
+5,Agente 5 (herido),bajando,salida Escalera,18.9499,29.0025,9,0,1,0
+6,Agente 6 (herido),bajando,salida Escalera,22.4332,26.3681,4,0,1,0
+7,Agente 7,evacuar,salida Escalera,-1,2.11784,0,0,0,0
+8,Agente 8,evacuar,salida Escalera,-1,1.98427,0,0.816667,0,0
+9,Agente 9,evacuar,salida Escalera,-1,1.93368,0,0.166667,0,0
+10,Agente 10,bajando,salida Escalera,14.6833,47.393,3,0.6,0,0
+11,Agente 11,bajando,salida Escalera,16.2499,47.9712,2,0,0,0
+12,Agente 12,bajando,salida Escalera,13.8166,49.4103,1,0.366667,0,0
+13,Agente 13,bajando,salida Escalera,11.7833,48.6235,3,0,0,0
+14,Agente 14,bajando,salida Escalera,15.4833,49.6579,2,0,0,0
+15,Agente 15,bajando,salida Escalera,12.5833,49.4239,0,0,0,0
+16,Agente 16,bajando,salida Escalera,16.8166,49.2782,1,0,0,0
+17,Agente 17,evacuar,salida Escalera,-1,2.02734,0,0,0,0
+18,Agente 18,evacuar,salida Escalera,-1,16.6937,0,0,0,0
+19,Agente 19,evacuar,salida Escalera,-1,1.98423,0,0,0,0
+20,Agente 20,bajando,salida Escalera,19.6999,52.2261,1,0,0,0
+21,Agente 21,bajando,salida Escalera,18.3499,50.4804,0,0,0,0
+22,Agente 22,bajando,salida Escalera,23.1832,47.9327,0,0,0,0
+23,Agente 23,bajando,salida Escalera,23.9165,43.6555,0,0,0,0
+24,Agente 24,bajando,salida Escalera,24.4831,48.8889,1,0,0,0
+25,Agente 25,bajando,salida Escalera,21.5832,46.5047,1,0,0,0
+26,Agente 26,evacuar,salida Escalera,-1,38.7725,0,0,0,0
+27,Agente 27,evacuar,salida Escalera,-1,43.6803,0,0,0,0
+28,Agente 28,evacuar,salida Escalera,-1,2.00605,0,0,0,0
+29,Agente 29,evacuar,salida Escalera,-1,1.92821,0,0,0,0
+30,Agente 30,evacuar,salida Escalera,-1,2.17406,0,0,0,0
+31,Agente 31,evacuar,salida Escalera,-1,14.9711,0,0,0,0
+32,Agente 32,evacuar,salida Escalera,-1,2.10105,0,0,0,0
+33,Agente 33,evacuar,salida Escalera,-1,2.02264,0,0,0,0
+34,Agente 34,bajando,salida Escalera,7.78338,51.0402,1,0,0,0
+35,Agente 35,bajando,salida Escalera,1.1,61.1052,0,0,0,0
+36,Agente 36,bajando,salida Escalera,5.65002,51.824,0,0,0,0
+37,Agente 37,bajando,salida Escalera,26.3164,55.6757,4,0,0,0
+38,Agente 38,evacuar,salida Escalera,-1,53.003,3,0,0,0
+39,Agente 39,evacuar,salida Escalera,-1,50.0258,5,0,0,0
+40,Agente 40,bajando,salida Escalera,17.5832,56.4981,0,0,0,0
+41,Agente 41,evacuar,salida Escalera,-1,55.1611,3,0,0,0
+42,Agente 42,evacuar,salida Escalera,-1,2.11538,0,0,0,0
+43,Agente 43,evacuar,salida Escalera,-1,27.6883,0,0,0,0
+44,Agente 44,evacuar,salida Escalera,-1,1.97873,0,0,0,0

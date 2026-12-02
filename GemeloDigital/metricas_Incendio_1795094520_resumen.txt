@@ -1,0 +1,9 @@
+Escenario: Incendio
+Parametros: origen=(0,-20) radioMax=2.2 crecimiento=0.1 m/s
+Tiempo simulado: 30.0164 s
+Evacuados: 20 de 25
+Tiempo medio de evacuacion: 18.6982 s
+Tiempo total (ultimo evacuado): 29.5331 s
+Colisiones entre agentes: 28
+Densidad maxima: 3 pers/m2
+Replanificaciones de ruta: 132

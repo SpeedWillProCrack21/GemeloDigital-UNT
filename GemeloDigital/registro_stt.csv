@@ -1,0 +1,9 @@
+t_s,transcripcion,orden,confianza,ms_turno,ms_ia,ms_fin_habla_a_accion,resultado
+26.0498,"","",0,4288.52,3.7211,0,"falta la clave: crea config.txt con GEMINI_API_KEY=tu_clave"
+36.2496,"","",0,4948.13,18944,0,"rechazada"
+18.3999,"Charlie ve al pasillo","ve al pasillo",0.95,4155.37,5706.1,5715.89,"ejecutada"
+48.0161,"Charlie, sigue al Alonso.","sigue al agente Alonso",0.95,8078.67,6651.15,6663.2,"ejecutada"
+93.4221,"Alonso, ve a pasillo junto a Charlie","ve a pasillo",0.95,9924.86,6200.02,6209.52,"ejecutada"
+487.192,"Charlie, ve a pasillo","ve a pasillo",0.95,3676.86,5509.39,5525.9,"ejecutada"
+521.75,"Alonso sigue a Charlie","sigue al agente Charlie",0.95,4939.66,7206.42,7222.15,"ejecutada"
+676.062,"Hola Alonso, ¿cómo estás?","",0.95,3914.39,6548.39,6566.1,"conversacion"

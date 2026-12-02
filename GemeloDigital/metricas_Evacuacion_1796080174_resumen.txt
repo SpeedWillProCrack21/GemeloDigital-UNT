@@ -1,0 +1,9 @@
+Escenario: Evacuacion
+Parametros: velCarrito=0.8 m/s paso trabado de 5 a 15 s
+Tiempo simulado: 12.0167 s
+Evacuados: 8 de 25
+Tiempo medio de evacuacion: 9.53959 s
+Tiempo total (ultimo evacuado): 11.9667 s
+Colisiones entre agentes: 28
+Densidad maxima: 4 pers/m2
+Replanificaciones de ruta: 625

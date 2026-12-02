@@ -1,0 +1,39 @@
+# Project: GemeloDigital
+# Makefile created by Red Panda C++ 3.4.3279
+
+CXX      = "g++.exe"
+CC       = "gcc.exe"
+WINDRES  = "windres.exe"
+RM       = del /q /f
+CD       = cd /d
+LIBS     = "-LE:/Grafica/Proyecto/GemeloDigital/lib" "-Wl,--stack,12582912" "-s" "-lglfw3" "-lwinmm" "-lgdi32" "-lopengl32" "-static" "-static"
+INCS     = "-IE:/Grafica/Proyecto/GemeloDigital/include" "-IE:/Grafica/Proyecto/GemeloDigital/include/ufbx"
+CXXINCS  = "-IE:/Grafica/Proyecto/GemeloDigital/include" "-IE:/Grafica/Proyecto/GemeloDigital/include/ufbx"
+CXXFLAGS = $(CXXINCS) "-fno-ms-extensions" "-O2" "-pipe" "-Werror=return-type" "-Werror=vla" "-std=c++11"
+CFLAGS   = $(INCS) "-fno-ms-extensions" "-O2" "-pipe" "-Werror=implicit-int" "-Werror=return-type" "-Werror=vla"
+NASM_FLAGS   =  "-f" "elf64"
+WINDRESFLAGS = 
+OBJ      = obj/glad.o obj/ufbx.o obj/main.o
+BIN      = GemeloDigital.exe
+LINKOBJ  = "obj/glad.o" "obj/ufbx.o" "obj/main.o"
+CLEANOBJ = "obj\glad.o" "obj\ufbx.o" "obj\main.o" "GemeloDigital.exe"
+
+.PHONY: all all-before all-after clean clean-custom
+
+all: all-before $(BIN) all-after
+
+clean: clean-custom
+	-$(RM) $(CLEANOBJ) >NUL 2>&1
+
+GemeloDigital.exe: $(OBJ)
+
+	$(CXX) $(LINKOBJ) -o "GemeloDigital.exe" $(LIBS)
+
+obj/glad.o: glad.c
+	$(CC) -c "glad.c" -o "obj/glad.o" $(CFLAGS) 
+
+obj/ufbx.o: ufbx.c
+	$(CC) -c "ufbx.c" -o "obj/ufbx.o" $(CFLAGS) 
+
+obj/main.o: main.cpp Navegacion.h Material.h Selector.h Objeto.h Proceso.h Luz.h Microfono.h Textura.h ModeloAnimado.h Gizmo.h Shader.h Ordenes.h Habla.h Campus.h Camara.h Escenario.h Gemini.h Agente.h Simulacion.h Cielo.h Lineas.h Malla.h Avatar.h Voz.h TrazadoRayos.h Escena.h Metricas.h InspectorVertices.h Particulas.h Sombras.h Modelo.h
+	$(CXX) -c "main.cpp" -o "obj/main.o" $(CXXFLAGS) 
